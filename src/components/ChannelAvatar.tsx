@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 
 interface ChannelAvatarProps {
   channelName: string;
@@ -13,9 +13,16 @@ const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
   lg: 'w-12 h-12 text-base',
 };
 
+function isProxyableYouTubeImage(url: string): boolean {
+  return /^https:\/\/(?:yt3\.googleusercontent\.com|yt3\.ggpht\.com|i\.ytimg\.com|i9\.ytimg\.com)\//i.test(
+    url.trim()
+  );
+}
+
 /**
  * Circular real YouTube channel avatar matching ChannelAvatar in Android VideoCards.kt
- * with direct yt3 loading, server allowlisted proxy fallback, and frosted cobalt monogram fallback.
+ * Uses same-origin server proxy first (prevents iframe/adblock/CORS failures on yt3),
+ * falls back to direct yt3 URL, then frosted cobalt monogram fallback.
  */
 export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
   channelName,
@@ -23,25 +30,46 @@ export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
   size = 'md',
   loading = false,
 }) => {
-  const [stage, setStage] = useState<0 | 1 | 2>(avatarUrl ? 0 : 2);
+  const normalizedUrl = avatarUrl?.trim() || null;
+  const prevUrlRef = useRef<string | null>(normalizedUrl);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  const [stage, setStage] = useState<0 | 1 | 2>(normalizedUrl ? 0 : 2);
   const [loaded, setLoaded] = useState(false);
 
+  // Only reset loading/stage when avatarUrl genuinely changes (never clobber initial cached load!)
   useEffect(() => {
-    if (avatarUrl) {
+    if (prevUrlRef.current === normalizedUrl) return;
+    prevUrlRef.current = normalizedUrl;
+    if (normalizedUrl) {
       setStage(0);
       setLoaded(false);
     } else {
       setStage(2);
       setLoaded(false);
     }
-  }, [avatarUrl]);
+  }, [normalizedUrl]);
 
-  const activeSrc =
-    stage === 0 && avatarUrl
-      ? avatarUrl
-      : stage === 1 && avatarUrl
-        ? `/api/youtube/avatar-proxy?url=${encodeURIComponent(avatarUrl)}`
-        : null;
+  const activeSrc = (() => {
+    if (!normalizedUrl || stage >= 2) return null;
+    if (normalizedUrl.startsWith('/api/youtube/avatar-proxy')) {
+      return stage === 0 ? normalizedUrl : null;
+    }
+    if (isProxyableYouTubeImage(normalizedUrl)) {
+      return stage === 0
+        ? `/api/youtube/avatar-proxy?url=${encodeURIComponent(normalizedUrl)}`
+        : normalizedUrl;
+    }
+    return stage === 0 ? normalizedUrl : null;
+  })();
+
+  // Synchronously handle already-cached browser images where onLoad may not re-fire
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [activeSrc]);
 
   const initial = (channelName.trim().charAt(0) || 'N').toUpperCase();
 
@@ -59,10 +87,13 @@ export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
 
       {activeSrc && stage < 2 && (
         <img
+          ref={imgRef}
+          key={activeSrc}
           src={activeSrc}
           alt={`Ảnh đại diện kênh ${channelName}`}
           referrerPolicy="no-referrer"
           loading="eager"
+          decoding="async"
           onLoad={() => setLoaded(true)}
           onError={() => {
             setLoaded(false);

@@ -277,46 +277,49 @@ export default function App() {
     let cancelled = false;
 
     const hydrateBatch = async () => {
-      for (const item of missing.slice(0, 6)) {
-        if (cancelled) return;
-        setLoadingAvatars((prev) => ({ ...prev, [item.id]: true }));
-        try {
-          const resp = await fetch(`/api/youtube/resolve?v=${encodeURIComponent(item.id)}`);
-          if (resp.ok) {
-            const data = await resp.json();
-            if (!cancelled && data?.channelAvatar) {
-              setVideos((prev) =>
-                prev.map((v) =>
-                  v.id === item.id
+      await Promise.all(
+        missing.slice(0, 10).map(async (item) => {
+          if (cancelled) return;
+          setLoadingAvatars((prev) => ({ ...prev, [item.id]: true }));
+          try {
+            const resp = await fetch(`/api/youtube/resolve?input=${encodeURIComponent(item.id)}`);
+            if (resp.ok) {
+              const data = await resp.json();
+              const resolved = data?.video || data;
+              if (!cancelled && resolved?.channelAvatar) {
+                setVideos((prev) =>
+                  prev.map((v) =>
+                    v.id === item.id
+                      ? {
+                          ...v,
+                          channelAvatar: resolved.channelAvatar,
+                          channelName: resolved.channelName || v.channelName,
+                          channelHandle: resolved.channelHandle || v.channelHandle,
+                        }
+                      : v
+                  )
+                );
+                setActiveVideo((curr) =>
+                  curr && curr.id === item.id
                     ? {
-                        ...v,
-                        channelAvatar: data.channelAvatar,
-                        channelName: data.channelName || v.channelName,
-                        channelHandle: data.channelHandle || v.channelHandle,
+                        ...curr,
+                        channelAvatar: resolved.channelAvatar,
+                        channelName: resolved.channelName || curr.channelName,
+                        channelHandle: resolved.channelHandle || curr.channelHandle,
                       }
-                    : v
-                )
-              );
-              setActiveVideo((curr) =>
-                curr && curr.id === item.id
-                  ? {
-                      ...curr,
-                      channelAvatar: data.channelAvatar,
-                      channelName: data.channelName || curr.channelName,
-                      channelHandle: data.channelHandle || curr.channelHandle,
-                    }
-                  : curr
-              );
+                    : curr
+                );
+              }
+            }
+          } catch {
+            // ignore network race
+          } finally {
+            if (!cancelled) {
+              setLoadingAvatars((prev) => ({ ...prev, [item.id]: false }));
             }
           }
-        } catch {
-          // ignore network race
-        } finally {
-          if (!cancelled) {
-            setLoadingAvatars((prev) => ({ ...prev, [item.id]: false }));
-          }
-        }
-      }
+        })
+      );
     };
 
     hydrateBatch();

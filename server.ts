@@ -505,7 +505,12 @@ async function startServer() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/youtube/resolve', async (req, res) => {
-    const rawInput = typeof req.query.input === 'string' ? req.query.input : '';
+    const rawInput =
+      typeof req.query.input === 'string'
+        ? req.query.input
+        : typeof req.query.v === 'string'
+          ? req.query.v
+          : '';
     const videoId = extractVideoId(rawInput);
     if (!videoId) {
       res.status(400).json({ error: 'Liên kết hoặc mã video YouTube không hợp lệ.' });
