@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Home, Tv, Globe, UserCircle2, Plus } from 'lucide-react';
+import { Home, Tv, Globe, UserCircle2, Plus, CirclePlus } from 'lucide-react';
 import type { MainNavTab } from '../types/video';
 import { BrandMark } from './BrandMark';
 
@@ -28,12 +28,9 @@ const ACTIVE_SLOT_INDEX: Record<MainNavTab, number> = {
 };
 
 /**
- * Ultra-slim iOS 26 Liquid Glass Icon-Only Floating Capsule Bottom Dock:
- * 5 icons: [Home] [Subscriptions] [ + ] [Browser] [Avatar N]
- * Features:
- * - True curved-mirror optical refraction + deep frosted blur
- * - Live pointer/touch specular mirror reflection (--mx, --my)
- * - Elastic liquid-mercury droplet stretch when gliding between tabs
+ * Unified iOS 26 Liquid Glass Icon-Only Floating Capsule Bottom Dock:
+ * 5 balanced 23–24px icons: [Home] [Subscriptions] [⊕] [Browser] [Avatar N]
+ * Single continuous frosted glass bar with one elastic sliding active droplet pill.
  */
 export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
   activeNav,
@@ -72,7 +69,8 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
   return (
     <nav
       aria-label="Điều hướng chính NonePlay"
-      className="lg:hidden fixed bottom-3 left-3.5 right-3.5 z-40 flex justify-center pointer-events-none"
+      className="lg:hidden fixed inset-x-3 sm:inset-x-4 z-40 flex justify-center pointer-events-none"
+      style={{ bottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}
     >
       <div
         ref={capsuleRef}
@@ -80,16 +78,16 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
         onPointerDown={(e) => updatePointerGlint(e.clientX, e.clientY, true)}
         onPointerLeave={() => updatePointerGlint(0, 0, false)}
         onPointerCancel={() => updatePointerGlint(0, 0, false)}
-        className="pointer-events-auto liquid-glass w-full max-w-[400px] h-[56px] px-1.5 py-1.5 rounded-full"
+        className="pointer-events-auto liquid-glass w-full max-w-[min(408px,calc(100vw-24px))] h-[52px] sm:h-[56px] px-1.5 py-1.5 rounded-full"
       >
         <div className="relative z-10 grid grid-cols-5 h-full w-full items-center">
-          {/* Spring-sliding Elastic Liquid Glass Droplet Lens */}
+          {/* Single Spring-Sliding Elastic Liquid Glass Active Droplet */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 w-1/5 px-0.5 will-change-transform"
             style={{
               transform: `translate3d(${activeSlot * 100}%, 0, 0)`,
-              transition: 'transform 410ms cubic-bezier(0.28, 1.38, 0.36, 1)',
+              transition: 'transform 400ms cubic-bezier(0.28, 1.36, 0.36, 1)',
             }}
           >
             <div
@@ -106,15 +104,15 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
             aria-label="Trang chủ"
             title="Trang chủ"
             aria-current={activeNav === 'home' ? 'page' : undefined}
-            className={`relative z-10 h-full min-h-[44px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
+            className={`relative z-10 h-full min-h-[42px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
               activeNav === 'home'
                 ? 'text-[#145CF0] dark:text-white'
                 : 'text-[#283B5E] dark:text-white/75 hover:text-[#0B162C] dark:hover:text-white'
             }`}
           >
             <Home
-              className={`w-[23px] h-[23px] transition-transform duration-200 ${
-                activeNav === 'home' ? 'scale-105 fill-current stroke-[2.2]' : 'stroke-[1.9]'
+              className={`w-[22px] h-[22px] transition-transform duration-200 ${
+                activeNav === 'home' ? 'scale-105 fill-current stroke-[2.1]' : 'stroke-[1.9]'
               }`}
             />
           </button>
@@ -126,31 +124,29 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
             aria-label="Đăng ký"
             title="Đăng ký"
             aria-current={activeNav === 'subscriptions' ? 'page' : undefined}
-            className={`relative z-10 h-full min-h-[44px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
+            className={`relative z-10 h-full min-h-[42px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
               activeNav === 'subscriptions'
                 ? 'text-[#145CF0] dark:text-white'
                 : 'text-[#283B5E] dark:text-white/75 hover:text-[#0B162C] dark:hover:text-white'
             }`}
           >
             <Tv
-              className={`w-[23px] h-[23px] transition-transform duration-200 ${
-                activeNav === 'subscriptions' ? 'scale-105 stroke-[2.4]' : 'stroke-[1.9]'
+              className={`w-[22px] h-[22px] transition-transform duration-200 ${
+                activeNav === 'subscriptions' ? 'scale-105 stroke-[2.3]' : 'stroke-[1.9]'
               }`}
             />
           </button>
 
-          {/* Slot 2: Center '+' Paste Link Liquid Glass Orb */}
-          <div className="relative z-10 h-full flex items-center justify-center">
-            <button
-              type="button"
-              onClick={onOpenAdd}
-              aria-label="Dán đường dẫn YouTube"
-              title="Dán đường dẫn YouTube"
-              className="liquid-glass-orb w-[42px] h-[42px] rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-88 hover:scale-105 transition-transform duration-200 ease-spring-bounce focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF]"
-            >
-              <Plus className="w-[21px] h-[21px] stroke-[2.4]" />
-            </button>
-          </div>
+          {/* Slot 2: Unified Clean Circle-Plus Paste Link Icon (no clunky competing orb) */}
+          <button
+            type="button"
+            onClick={onOpenAdd}
+            aria-label="Dán đường dẫn YouTube"
+            title="Dán đường dẫn YouTube"
+            className="relative z-10 h-full min-h-[42px] rounded-full text-[#283B5E] dark:text-white/80 hover:text-[#0B162C] dark:hover:text-white flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF]"
+          >
+            <CirclePlus className="w-[23px] h-[23px] stroke-[1.85]" />
+          </button>
 
           {/* Slot 3: Trình duyệt */}
           <button
@@ -159,33 +155,33 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
             aria-label="Trình duyệt"
             title="Trình duyệt"
             aria-current={activeNav === 'web' ? 'page' : undefined}
-            className={`relative z-10 h-full min-h-[44px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
+            className={`relative z-10 h-full min-h-[42px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
               activeNav === 'web'
                 ? 'text-[#145CF0] dark:text-white'
                 : 'text-[#283B5E] dark:text-white/75 hover:text-[#0B162C] dark:hover:text-white'
             }`}
           >
             <Globe
-              className={`w-[23px] h-[23px] transition-transform duration-200 ${
-                activeNav === 'web' ? 'scale-105 stroke-[2.4]' : 'stroke-[1.9]'
+              className={`w-[22px] h-[22px] transition-transform duration-200 ${
+                activeNav === 'web' ? 'scale-105 stroke-[2.3]' : 'stroke-[1.9]'
               }`}
             />
           </button>
 
-          {/* Slot 4: Bạn (Circular Cobalt 'N' Avatar matching iOS video profile tab) */}
+          {/* Slot 4: Bạn (Compact 24px Cobalt 'N' Avatar matched to 22-23px icon baseline) */}
           <button
             type="button"
             onClick={() => onSelectNav('you')}
             aria-label="Bạn"
             title="Bạn"
             aria-current={activeNav === 'you' ? 'page' : undefined}
-            className="relative z-10 h-full min-h-[44px] rounded-full flex items-center justify-center transition-transform duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF]"
+            className="relative z-10 h-full min-h-[42px] rounded-full flex items-center justify-center transition-transform duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF]"
           >
             <span
-              className={`w-[28px] h-[28px] rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-xs flex items-center justify-center transition-all duration-200 ${
+              className={`w-[24px] h-[24px] rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-[11px] leading-none flex items-center justify-center transition-all duration-200 ${
                 activeNav === 'you'
-                  ? 'ring-2 ring-white dark:ring-white/95 scale-105 shadow-[0_0_14px_rgba(56,212,255,0.68)]'
-                  : 'ring-1 ring-white/50 opacity-92'
+                  ? 'ring-[1.75px] ring-white scale-105 shadow-[0_0_10px_rgba(56,212,255,0.5)]'
+                  : 'ring-1 ring-white/40 opacity-90'
               }`}
             >
               N
@@ -208,7 +204,7 @@ export const DesktopNavigationRail: React.FC<FloatingGlassDockProps> = ({
   return (
     <aside
       aria-label="Thanh điều hướng bên trái"
-      className="hidden lg:flex flex-col items-center w-[88px] shrink-0 sticky top-0 h-screen py-5 px-2 bg-[#FAFDFF]/90 dark:bg-[#10131B]/90 backdrop-blur-xl border-r border-[#B3CFF5]/60 dark:border-[#2D3A54]/50 z-30"
+      className="hidden lg:flex flex-col items-center w-[84px] xl:w-[88px] shrink-0 sticky top-0 h-[100dvh] py-5 px-2 bg-[#FAFDFF]/90 dark:bg-[#10131B]/90 backdrop-blur-xl border-r border-[#B3CFF5]/60 dark:border-[#2D3A54]/50 z-30"
     >
       <button
         type="button"

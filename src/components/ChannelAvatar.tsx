@@ -47,34 +47,31 @@ export const ChannelAvatar: React.FC<ChannelAvatarProps> = ({
 
   return (
     <div
-      className={`relative shrink-0 rounded-full overflow-hidden border border-[#BCE2FF]/45 bg-gradient-to-br from-[#339BFF]/30 to-[#1665F8]/20 flex items-center justify-center select-none ${SIZE_CLASSES[size]}`}
+      className={`relative shrink-0 rounded-full overflow-hidden border border-[#BCE2FF]/45 bg-gradient-to-br from-[#339BFF]/35 to-[#1665F8]/25 flex items-center justify-center select-none ${SIZE_CLASSES[size]}`}
     >
-      {loading && !activeSrc && (
-        <div className="absolute inset-0 bg-[#171C28]/60 animate-pulse" aria-hidden="true" />
-      )}
+      <span
+        className={`font-display font-bold text-[#145CF0] dark:text-[#9AD4FF] ${
+          loading && !loaded ? 'animate-pulse' : ''
+        }`}
+      >
+        {initial}
+      </span>
 
-      {activeSrc && stage < 2 ? (
-        <>
-          {!loaded && (
-            <div className="absolute inset-0 bg-[#171C28]/80 animate-pulse" aria-hidden="true" />
-          )}
-          <img
-            src={activeSrc}
-            alt={`Ảnh đại diện kênh ${channelName}`}
-            referrerPolicy="no-referrer"
-            loading="eager"
-            onLoad={() => setLoaded(true)}
-            onError={() => {
-              setLoaded(false);
-              setStage((prev) => (prev === 0 ? 1 : 2));
-            }}
-            className={`w-full h-full object-cover transition-opacity duration-200 ${
-              loaded ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        </>
-      ) : (
-        <span className="font-display font-bold text-[#145CF0] dark:text-[#3B95FF]">{initial}</span>
+      {activeSrc && stage < 2 && (
+        <img
+          src={activeSrc}
+          alt={`Ảnh đại diện kênh ${channelName}`}
+          referrerPolicy="no-referrer"
+          loading="eager"
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            setLoaded(false);
+            setStage((prev) => (prev === 0 ? 1 : 2));
+          }}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
       )}
     </div>
   );

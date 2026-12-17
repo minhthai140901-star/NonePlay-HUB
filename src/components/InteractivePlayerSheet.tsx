@@ -589,7 +589,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
         onPointerCancel={miniCollapsed ? finishMiniGesture : undefined}
         className={
           miniCollapsed
-            ? `pointer-events-auto liquid-glass fixed left-3.5 right-3.5 bottom-[78px] lg:left-auto lg:right-6 lg:bottom-6 lg:w-[404px] z-40 rounded-[26px] p-2 pr-2.5 flex items-center gap-2.5 touch-none cursor-grab active:cursor-grabbing ${
+            ? `pointer-events-auto liquid-glass fixed inset-x-3 sm:inset-x-0 sm:mx-auto sm:w-[440px] bottom-[calc(74px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(80px+env(safe-area-inset-bottom,0px))] lg:left-auto lg:right-6 lg:mx-0 lg:bottom-6 lg:w-[416px] z-40 rounded-[24px] sm:rounded-[26px] p-2 pr-2.5 flex items-center gap-2.5 touch-none cursor-grab active:cursor-grabbing ${
                 springPulse ? 'animate-spring-pop' : ''
               }`
             : `relative w-full bg-black lg:rounded-2xl overflow-hidden shadow-2xl shadow-black/60 border-b lg:border border-[#2D3A54]/60 will-change-transform ${

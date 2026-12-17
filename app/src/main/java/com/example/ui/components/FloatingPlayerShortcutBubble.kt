@@ -683,26 +683,26 @@ fun FloatingPlayerShortcutBubble(
                         Brush.radialGradient(
                             if (isDark) {
                                 listOf(
-                                    Color.White.copy(alpha = 0.40f),
-                                    CobaltBevelBright.copy(alpha = 0.24f),
-                                    Color(0x480A142C)
+                                    Color.White.copy(alpha = 0.24f),
+                                    CobaltBevelBright.copy(alpha = 0.18f),
+                                    Color(0x3D0A101C)
                                 )
                             } else {
                                 listOf(
-                                    Color.White.copy(alpha = 0.84f),
-                                    FrostedSkyLight.copy(alpha = 0.44f),
-                                    CobaltBevelMid.copy(alpha = 0.26f)
+                                    Color.White.copy(alpha = 0.68f),
+                                    FrostedSkyLight.copy(alpha = 0.32f),
+                                    CobaltBevelMid.copy(alpha = 0.18f)
                                 )
                             }
                         )
                     )
                     .border(
-                        width = 1.3.dp,
+                        width = 0.95.dp,
                         brush = Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = if (isDark) 0.78f else 0.98f),
-                                FrostedSkyLight.copy(alpha = if (isDark) 0.38f else 0.62f),
-                                Color.White.copy(alpha = if (isDark) 0.28f else 0.50f)
+                                Color.White.copy(alpha = if (isDark) 0.54f else 0.94f),
+                                Color.White.copy(alpha = if (isDark) 0.22f else 0.48f),
+                                Color.White.copy(alpha = if (isDark) 0.18f else 0.40f)
                             )
                         ),
                         shape = CircleShape

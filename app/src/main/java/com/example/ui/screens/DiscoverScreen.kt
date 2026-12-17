@@ -408,9 +408,14 @@ fun DiscoverScreen(
                         onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        val gridColumns = when {
+                            maxWidth >= 980.dp -> 3
+                            maxWidth >= 600.dp -> 2
+                            else -> 1
+                        }
                         if (isWide) {
                             LazyVerticalGrid(
-                                columns = GridCells.Fixed(2),
+                                columns = GridCells.Fixed(gridColumns),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,

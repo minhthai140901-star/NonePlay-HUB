@@ -131,11 +131,11 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
 
     return (
       <article key={video.id} className="group flex flex-col">
-        {/* Full-bleed 16:9 Thumbnail on mobile, rounded-2xl on wide screens */}
+        {/* Full-bleed 16:9 Thumbnail on portrait phones, rounded cards on foldables/tablets/desktop */}
         <button
           type="button"
           onClick={() => onSelectVideo(video)}
-          className="relative w-full aspect-video bg-[#0A0B10] overflow-hidden md:rounded-[14px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B95FF]"
+          className="relative w-full aspect-video bg-[#0A0B10] overflow-hidden sm:rounded-[14px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B95FF]"
         >
           <img
             src={video.thumbnail}
@@ -171,7 +171,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
         </button>
 
         {/* Metadata Row matching CinemaVideoCard in VideoCards.kt */}
-        <div className="flex items-start gap-3 px-3 md:px-0.5 pt-2.5 pb-3.5">
+        <div className="flex items-start gap-2.5 sm:gap-3 px-3 sm:px-0.5 pt-2.5 pb-3.5">
           <button
             type="button"
             onClick={() => onSelectVideo(video)}
@@ -215,11 +215,11 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   // ==================== TAB 1: TRANG CHỦ (DiscoverScreen) ====================
   if (activeNav === 'home') {
     return (
-      <div className="w-full max-w-7xl mx-auto">
+      <div className="w-full max-w-[1600px] mx-auto">
         {/* Pinned Category Filter Strip: glides cleanly to y=0 when Top Logo Bar hides on scroll down */}
         <div
-          className={`sticky top-[54px] z-20 bg-[#EFF5FE]/84 dark:bg-[#090B10]/76 backdrop-blur-2xl border-b border-[#B3CFF5]/40 dark:border-white/10 px-3 md:px-6 py-2 will-change-transform transition-transform duration-250 ease-out ${
-            headerVisible ? 'translate-y-0' : '-translate-y-[54px]'
+          className={`sticky top-[50px] sm:top-[54px] z-20 bg-[#EFF5FE]/80 dark:bg-[#090B10]/76 backdrop-blur-2xl border-b border-[#B3CFF5]/35 dark:border-white/10 px-3 sm:px-4 md:px-6 py-2 will-change-transform transition-transform duration-250 ease-out ${
+            headerVisible ? 'translate-y-0' : '-translate-y-[50px] sm:-translate-y-[54px]'
           }`}
         >
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -277,8 +277,8 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
           </div>
         )}
 
-        {/* Feed Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-y-2 md:gap-x-5 md:gap-y-5 md:px-6 pt-2 md:pt-4 pb-6">
+        {/* 4-Tier Responsive Feed Grid: 1 col phone -> 2 cols foldable/tablet -> 3 cols laptop -> 4 cols ultrawide */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-y-2 sm:gap-x-4 md:gap-x-5 sm:gap-y-5 sm:px-4 md:px-6 pt-2 sm:pt-4 pb-6">
           {homeVideos.map(renderVideoCard)}
         </div>
       </div>
@@ -288,7 +288,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   // ==================== TAB 2: ĐĂNG KÝ (SubscriptionsScreen) ====================
   if (activeNav === 'subscriptions') {
     return (
-      <div className="w-full max-w-7xl mx-auto pb-6">
+      <div className="w-full max-w-[1600px] mx-auto pb-6">
         <div className="px-4 md:px-6 pt-4 pb-3 border-b border-[#B3CFF5]/40 dark:border-[#2D3A54]/35">
           <div className="flex items-center justify-between gap-3 mb-3">
             <h1 className="font-display text-lg font-bold text-[#0B162C] dark:text-[#F2F7FF]">
@@ -356,7 +356,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-y-2 md:gap-x-5 md:gap-y-5 md:px-6 pt-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-y-2 sm:gap-x-4 md:gap-x-5 sm:gap-y-5 sm:px-4 md:px-6 pt-3">
           {subscriptionVideos.map(renderVideoCard)}
         </div>
       </div>
@@ -372,42 +372,43 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
     };
 
     return (
-      <div className="w-full max-w-5xl mx-auto px-4 md:px-6 pt-4 pb-8 space-y-5">
-        <div className="rounded-2xl p-4 bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/20">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center">
-                <Globe className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="font-display text-base font-bold text-[#0B162C] dark:text-[#F2F7FF]">
-                  Trình duyệt YouTube không quảng cáo
-                </h1>
-                <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6]">
-                  Tìm kiếm trực tiếp hoặc dán đường dẫn YouTube để phát sạch trong NonePlay
-                </p>
-              </div>
+      <div className="w-full max-w-5xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 pb-8 space-y-5">
+        <div className="rounded-2xl p-3.5 sm:p-4 overflow-hidden bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/20">
+          <div className="flex items-start gap-3 mb-3.5">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center shadow-sm mt-0.5">
+              <Globe className="w-5 h-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-[15px] sm:text-base font-bold text-[#0B162C] dark:text-[#F2F7FF] leading-snug">
+                Trình duyệt YouTube không quảng cáo
+              </h1>
+              <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6] mt-0.5 leading-relaxed">
+                Tìm kiếm trực tiếp hoặc dán đường dẫn YouTube để phát sạch trong NonePlay
+              </p>
             </div>
           </div>
 
-          <form onSubmit={handleWebSubmit} className="flex items-center gap-2">
+          <form
+            onSubmit={handleWebSubmit}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+          >
             <input
               type="text"
               value={webInput}
               onChange={(e) => setWebInput(e.target.value)}
-              placeholder="Dán link youtube.com/watch?v=... hoặc nhập từ khóa tìm kiếm..."
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#090B10] border border-[#B3CFF5] dark:border-[#2D3A54] focus:border-[#3B95FF] focus:outline-none text-sm text-[#0B162C] dark:text-[#F2F7FF] placeholder:text-[#6980A6]"
+              placeholder="Dán link youtube.com/watch?v=... hoặc từ khóa..."
+              className="w-full min-w-0 sm:flex-1 min-h-[44px] px-3.5 rounded-xl bg-white dark:bg-[#090B10] border border-[#B3CFF5] dark:border-[#2D3A54] focus:border-[#3B95FF] focus:outline-none text-sm text-[#0B162C] dark:text-[#F2F7FF] placeholder:text-[#6980A6]"
             />
             <button
               type="submit"
-              className="min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
+              className="min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 active:scale-95 transition-transform shadow-sm"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-4 h-4 shrink-0" />
               <span>Xem không QC</span>
             </button>
           </form>
 
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar mt-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2 mt-3 pt-1">
             {[
               { label: 'MixiGaming mới nhất', q: 'MixiGaming' },
               { label: 'Nhạc trẻ Chill 2026', q: 'nhạc trẻ chill việt nam' },
@@ -421,9 +422,9 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                   setWebInput(item.q);
                   onWebSearch(item.q);
                 }}
-                className="min-h-[36px] px-3 rounded-xl bg-[#E3EEFD] dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-xs font-medium text-[#0B162C] dark:text-[#D6EAFF] flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-105"
+                className="min-h-[34px] px-3 rounded-xl bg-[#E3EEFD] dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-xs font-medium text-[#0B162C] dark:text-[#D6EAFF] flex items-center gap-1.5 whitespace-nowrap hover:brightness-105 active:scale-95 transition-all"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#3B95FF]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#3B95FF] shrink-0" />
                 <span>{item.label}</span>
               </button>
             ))}
@@ -431,16 +432,16 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
         </div>
 
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[#0B162C] dark:text-[#F2F7FF]">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="min-w-0 font-display text-sm font-bold text-[#0B162C] dark:text-[#F2F7FF] leading-snug">
               Kết quả trích xuất sẵn sàng phát sạch ({videos.length})
             </h2>
             <button
               type="button"
               onClick={onOpenSearch}
-              className="text-xs font-semibold text-[#145CF0] dark:text-[#3B95FF] flex items-center gap-1"
+              className="text-xs font-semibold text-[#145CF0] dark:text-[#3B95FF] flex items-center gap-1 whitespace-nowrap shrink-0 hover:underline"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span>Tìm nâng cao</span>
             </button>
           </div>
@@ -450,9 +451,9 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                 key={`web-${v.id}`}
                 type="button"
                 onClick={() => onSelectVideo(v)}
-                className="flex items-center gap-3 p-2.5 rounded-2xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60 text-left hover:border-[#3B95FF] transition-colors"
+                className="w-full min-w-0 flex items-center gap-3 p-2.5 rounded-2xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60 text-left hover:border-[#3B95FF] transition-colors"
               >
-                <div className="relative w-32 aspect-video rounded-xl overflow-hidden bg-black shrink-0">
+                <div className="relative w-28 sm:w-32 aspect-video rounded-xl overflow-hidden bg-black shrink-0">
                   <img
                     src={v.thumbnail}
                     alt={v.title}
@@ -469,7 +470,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
                   <p className="text-sm font-semibold text-[#0B162C] dark:text-[#F2F7FF] line-clamp-2 leading-snug">
                     {v.title}
                   </p>
-                  <div className="mt-1.5 flex items-center gap-2">
+                  <div className="mt-1.5 flex items-center gap-2 min-w-0">
                     <ChannelAvatar channelName={v.channelName} avatarUrl={v.channelAvatar} size="sm" />
                     <span className="text-xs text-[#465A7D] dark:text-[#9EB5D6] truncate">
                       {v.channelName}
@@ -486,39 +487,39 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
 
   // ==================== TAB 4: BẠN (LibraryScreen) ====================
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 md:px-6 pt-4 pb-8 space-y-5">
+    <div className="w-full max-w-5xl mx-auto px-3 sm:px-4 md:px-6 pt-3 sm:pt-4 pb-8 space-y-5">
       {/* NonePlay Profile & Quick Tools Card */}
-      <div className="rounded-2xl p-4 bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/20">
+      <div className="rounded-2xl p-3.5 sm:p-4 bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/20">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-lg flex items-center justify-center border border-white/50 shadow-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-lg flex items-center justify-center border border-white/50 shadow-md">
               N
             </div>
-            <div>
-              <h1 className="font-display text-base font-bold text-[#0B162C] dark:text-[#F2F7FF]">
+            <div className="min-w-0">
+              <h1 className="font-display text-[15px] sm:text-base font-bold text-[#0B162C] dark:text-[#F2F7FF] leading-snug">
                 Không gian NonePlay của bạn
               </h1>
-              <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6]">
+              <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6] mt-0.5">
                 {savedVideos.length} video xem sau • {historyVideos.length} video lịch sử • Chặn quảng cáo đang bật
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onOpenEq}
-              className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5] dark:border-[#2D3A54] text-xs font-semibold text-[#145CF0] dark:text-[#38D4FF] flex items-center gap-1.5 active:scale-95 transition-transform"
+              className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5] dark:border-[#2D3A54] text-xs font-semibold text-[#145CF0] dark:text-[#38D4FF] flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
             >
-              <Sliders className="w-4 h-4" />
+              <Sliders className="w-4 h-4 shrink-0" />
               <span>Âm thanh EQ</span>
             </button>
             <button
               type="button"
               onClick={onOpenSleepTimer}
-              className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5] dark:border-[#2D3A54] text-xs font-semibold text-[#4F46E5] dark:text-[#8DA2FF] flex items-center gap-1.5 active:scale-95 transition-transform"
+              className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5] dark:border-[#2D3A54] text-xs font-semibold text-[#4F46E5] dark:text-[#8DA2FF] flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-transform"
             >
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4 shrink-0" />
               <span>Hẹn giờ tắt</span>
             </button>
           </div>
@@ -530,7 +531,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
         {[
           { id: 'saved' as const, label: `Xem sau (${savedVideos.length})` },
           { id: 'history' as const, label: `Lịch sử (${historyVideos.length})` },
-          { id: 'shield' as const, label: 'Chặn quảng cáo' },
+          { id: 'shield' as const, label: 'Chặn QC' },
         ].map((tab) => {
           const active = librarySubTab === tab.id;
           return (
@@ -538,7 +539,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setLibrarySubTab(tab.id)}
-              className={`min-h-[42px] px-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              className={`min-h-[40px] px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-sm font-semibold truncate transition-all ${
                 active
                   ? 'bg-gradient-to-br from-[#339BFF] via-[#1665F8] to-[#0A39D6] text-white shadow-md'
                   : 'text-[#465A7D] dark:text-[#9EB5D6] hover:text-[#0B162C] dark:hover:text-white'
@@ -671,7 +672,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
           {/* Theme Switch & Shortcut Bubble Opacity Slider */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-4 rounded-2xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60 flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#0B162C] dark:text-[#F2F7FF]">
                   Giao diện sáng / tối
                 </p>
@@ -682,9 +683,9 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateShield({ darkMode: !shieldPrefs.darkMode })}
-                className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white text-xs font-semibold flex items-center gap-1.5"
+                className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                {shieldPrefs.darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                {shieldPrefs.darkMode ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
                 <span>{shieldPrefs.darkMode ? 'Chuyển Sáng' : 'Chuyển Tối'}</span>
               </button>
             </div>

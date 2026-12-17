@@ -132,9 +132,10 @@ export default function App() {
   const [historyIds, setHistoryIds] = useState<string[]>(() =>
     readStoredArray(HISTORY_STORAGE_KEY, [SAMPLE_VIDEOS[0].id, SAMPLE_VIDEOS[2].id])
   );
-  const [shieldPrefs, setShieldPrefs] = useState<ShieldPreferences>(() =>
-    readStoredJson(SHIELD_STORAGE_KEY, DEFAULT_SHIELD_PREFS)
-  );
+  const [shieldPrefs, setShieldPrefs] = useState<ShieldPreferences>(() => ({
+    ...readStoredJson(SHIELD_STORAGE_KEY, DEFAULT_SHIELD_PREFS),
+    brightnessPercent: 100,
+  }));
   const [eqSettings, setEqSettings] = useState<EqSettings>(() =>
     readStoredJson(EQ_STORAGE_KEY, DEFAULT_EQ)
   );
@@ -588,15 +589,18 @@ export default function App() {
   const isPlayerExpanded = Boolean(activeVideo && !miniCollapsed && !pureFocusMode);
 
   return (
-    <div
-      className="min-h-screen flex bg-[#EFF5FE] dark:bg-[#090B10] text-[#0B162C] dark:text-[#F2F7FF] transition-colors duration-200"
-      style={{
-        filter:
-          shieldPrefs.brightnessPercent < 100
-            ? `brightness(${shieldPrefs.brightnessPercent}%)`
-            : undefined,
-      }}
-    >
+    <div className="min-h-[100dvh] flex bg-[#EFF5FE] dark:bg-[#090B10] text-[#0B162C] dark:text-[#F2F7FF] transition-colors duration-200">
+      {/* Non-blocking brightness dimmer (never uses CSS filter on root, so position:fixed stays rock-solid) */}
+      {activeVideo && !miniCollapsed && shieldPrefs.brightnessPercent < 100 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-[100] bg-black transition-opacity duration-150"
+          style={{
+            opacity: Math.max(0, Math.min(0.68, (100 - shieldPrefs.brightnessPercent) / 100)),
+          }}
+        />
+      )}
+
       {/* GPU SVG optical refraction maps + scroll-coupled mirror caustics */}
       <LiquidGlassOptics />
 
@@ -617,7 +621,7 @@ export default function App() {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Scroll-Reactive Top App Bar: hides smoothly on scroll down, returns on slight scroll up */}
         <header
-          className={`sticky top-0 z-30 h-[54px] px-3.5 md:px-6 bg-[#EFF5FE]/88 dark:bg-[#090B10]/82 backdrop-blur-2xl border-b border-[#B3CFF5]/45 dark:border-white/10 flex items-center justify-between gap-3 will-change-transform transition-[transform,opacity] duration-250 ease-out ${
+          className={`sticky top-0 z-30 h-[50px] sm:h-[54px] px-3 sm:px-4 md:px-6 bg-[#EFF5FE]/80 dark:bg-[#090B10]/76 backdrop-blur-2xl border-b border-[#B3CFF5]/35 dark:border-white/10 flex items-center justify-between gap-2 sm:gap-3 will-change-transform transition-[transform,opacity] duration-250 ease-out ${
             headerVisible
               ? 'translate-y-0 opacity-100'
               : '-translate-y-full opacity-0 pointer-events-none'
@@ -626,10 +630,10 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveNav('home')}
-            className="flex items-center gap-2.5 focus-visible:outline-none active:scale-95 transition-transform"
+            className="flex items-center gap-2 sm:gap-2.5 focus-visible:outline-none active:scale-95 transition-transform"
           >
-            <BrandMark className="w-8 h-8" />
-            <span className="font-display text-[21px] font-bold tracking-tight text-[#0B162C] dark:text-[#F2F7FF]">
+            <BrandMark className="w-7 h-7 sm:w-8 sm:h-8" />
+            <span className="font-display text-[19px] sm:text-[21px] font-bold tracking-tight text-[#0B162C] dark:text-[#F2F7FF]">
               NonePlay
             </span>
           </button>
@@ -801,10 +805,10 @@ export default function App() {
           <div
             className={
               pureFocusMode
-                ? 'w-full max-w-6xl px-0 md:px-4'
+                ? 'w-full max-w-[1440px] px-0 md:px-4'
                 : miniCollapsed
                   ? ''
-                  : 'max-w-7xl mx-auto lg:px-6 lg:py-5 pb-24 lg:pb-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px] lg:gap-6 items-start'
+                  : 'max-w-[1520px] mx-auto lg:px-6 lg:py-5 pb-28 lg:pb-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_396px] lg:gap-6 items-start'
             }
           >
             {/* Primary Column: Persistent Video Stage + Metadata + Controls */}

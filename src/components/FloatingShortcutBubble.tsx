@@ -166,10 +166,10 @@ export const FloatingShortcutBubble: React.FC<FloatingShortcutBubbleProps> = ({
         <div
           role="dialog"
           aria-label="Phím tắt nhanh NonePlay"
-          className={`liquid-glass fixed z-50 w-[316px] max-w-[calc(100vw-28px)] max-h-[calc(100vh-150px)] overflow-y-auto rounded-[26px] p-3 animate-spring-pop ${
-            dockedRight ? 'right-3.5' : 'left-3.5'
+          className={`liquid-glass fixed z-50 w-[min(316px,calc(100vw-24px))] max-h-[calc(100dvh-148px)] overflow-y-auto rounded-[24px] sm:rounded-[26px] p-3 animate-spring-pop ${
+            dockedRight ? 'right-3 sm:right-3.5' : 'left-3 sm:left-3.5'
           }`}
-          style={{ bottom: `${Math.min(bottomPx + 66, window.innerHeight - 420)}px` }}
+          style={{ bottom: `calc(${Math.max(76, Math.min(bottomPx + 62, window.innerHeight - 360))}px + env(safe-area-inset-bottom, 0px))` }}
         >
           {/* Header */}
           <div className="relative z-10 flex items-center justify-between gap-2 mb-2.5">
@@ -320,13 +320,13 @@ export const FloatingShortcutBubble: React.FC<FloatingShortcutBubbleProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         aria-label={expanded ? 'Đóng phím tắt nhanh' : 'Mở phím tắt nhanh'}
-        className="liquid-glass-bubble fixed z-50 w-14 h-14 rounded-full text-[#145CF0] dark:text-white flex items-center justify-center touch-none cursor-grab active:cursor-grabbing transition-[opacity,transform] duration-200 ease-spring-bounce hover:scale-105 active:scale-92"
+        className="liquid-glass-bubble fixed z-50 w-12 h-12 sm:w-14 sm:h-14 rounded-full text-[#145CF0] dark:text-white flex items-center justify-center touch-none cursor-grab active:cursor-grabbing transition-[opacity,transform] duration-200 ease-spring-bounce hover:scale-105 active:scale-92"
         style={
           dragPos
             ? { left: `${dragPos.x}px`, top: `${dragPos.y}px`, opacity: 1 }
             : {
-                [dockedRight ? 'right' : 'left']: '14px',
-                bottom: `${bottomPx}px`,
+                [dockedRight ? 'right' : 'left']: '12px',
+                bottom: `calc(${bottomPx}px + env(safe-area-inset-bottom, 0px))`,
                 opacity: idleAlpha,
               }
         }

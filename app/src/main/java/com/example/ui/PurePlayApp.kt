@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -655,7 +656,8 @@ fun PurePlayApp(
                                         BoxWithConstraints(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(56.dp)
+                                                .widthIn(max = 420.dp)
+                                                .height(54.dp)
                                                 .shadow(
                                                     elevation = 18.dp,
                                                     shape = dockShape,
@@ -667,42 +669,42 @@ fun PurePlayApp(
                                                     Brush.verticalGradient(
                                                         if (isDarkSurface) {
                                                             listOf(
-                                                                Color(0x38FFFFFF),
-                                                                Color(0x32101624),
-                                                                Color(0x460A0E18)
+                                                                Color(0x18FFFFFF),
+                                                                Color(0x36101218),
+                                                                Color(0x450A0C10)
                                                             )
                                                         } else {
                                                             listOf(
-                                                                Color(0x78FFFFFF),
-                                                                Color(0x4CF1F8FF),
-                                                                Color(0x64E2F0FF)
+                                                                Color(0x5AFFFFFF),
+                                                                Color(0x38F4FAFF),
+                                                                Color(0x4AE8F4FF)
                                                             )
                                                         }
                                                     )
                                                 )
                                                 .border(
-                                                    width = 1.15.dp,
+                                                    width = 0.85.dp,
                                                     brush = Brush.verticalGradient(
                                                         listOf(
-                                                            Color.White.copy(alpha = if (isDarkSurface) 0.68f else 0.96f),
-                                                            FrostedSkyLight.copy(alpha = if (isDarkSurface) 0.34f else 0.62f),
-                                                            Color.White.copy(alpha = if (isDarkSurface) 0.24f else 0.52f)
+                                                            Color.White.copy(alpha = if (isDarkSurface) 0.46f else 0.92f),
+                                                            Color.White.copy(alpha = if (isDarkSurface) 0.18f else 0.46f),
+                                                            Color.White.copy(alpha = if (isDarkSurface) 0.16f else 0.38f)
                                                         )
                                                     ),
                                                     shape = dockShape
                                                 )
                                                 .padding(horizontal = 6.dp, vertical = 5.dp)
                                         ) {
-                                            // Curved mirror specular top reflection arc
+                                            // Subtle uniform curved-glass top sheen
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopCenter)
                                                     .fillMaxWidth(0.92f)
-                                                    .height(18.dp)
+                                                    .height(14.dp)
                                                     .clip(RoundedCornerShape(24.dp))
                                                     .then(
                                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                                            Modifier.blur(6.dp)
+                                                            Modifier.blur(5.dp)
                                                         } else {
                                                             Modifier
                                                         }
@@ -710,7 +712,7 @@ fun PurePlayApp(
                                                     .background(
                                                         Brush.verticalGradient(
                                                             listOf(
-                                                                Color.White.copy(alpha = if (isDarkSurface) 0.32f else 0.58f),
+                                                                Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.36f),
                                                                 Color.Transparent
                                                             )
                                                         )
@@ -725,7 +727,7 @@ fun PurePlayApp(
                                                 dropletStretching = false
                                             }
                                             val dropletScaleX by animateFloatAsState(
-                                                targetValue = if (dropletStretching) 1.28f else 1f,
+                                                targetValue = if (dropletStretching) 1.24f else 1f,
                                                 animationSpec = spring(
                                                     dampingRatio = Spring.DampingRatioMediumBouncy,
                                                     stiffness = Spring.StiffnessMedium
@@ -733,7 +735,7 @@ fun PurePlayApp(
                                                 label = "liquid_droplet_scale_x"
                                             )
                                             val dropletScaleY by animateFloatAsState(
-                                                targetValue = if (dropletStretching) 0.84f else 1f,
+                                                targetValue = if (dropletStretching) 0.86f else 1f,
                                                 animationSpec = spring(
                                                     dampingRatio = Spring.DampingRatioMediumBouncy,
                                                     stiffness = Spring.StiffnessMedium
@@ -749,7 +751,7 @@ fun PurePlayApp(
                                                 label = "liquid_glass_dock_lens"
                                             )
 
-                                            // Sliding Elastic Liquid Glass Active Droplet Pill
+                                            // Unified Sliding Active Liquid Glass Droplet Pill
                                             if (!isSearchOpen) {
                                                 Box(
                                                     modifier = Modifier
@@ -766,25 +768,23 @@ fun PurePlayApp(
                                                             Brush.verticalGradient(
                                                                 if (isDarkSurface) {
                                                                     listOf(
-                                                                        Color.White.copy(alpha = 0.34f),
-                                                                        CobaltBevelBright.copy(alpha = 0.16f),
-                                                                        Color.White.copy(alpha = 0.14f)
+                                                                        Color.White.copy(alpha = 0.20f),
+                                                                        Color.White.copy(alpha = 0.11f)
                                                                     )
                                                                 } else {
                                                                     listOf(
-                                                                        Color.White.copy(alpha = 0.86f),
-                                                                        Color(0x96DAECFF),
-                                                                        Color.White.copy(alpha = 0.68f)
+                                                                        Color.White.copy(alpha = 0.88f),
+                                                                        Color(0xA6E1F0FF)
                                                                     )
                                                                 }
                                                             )
                                                         )
                                                         .border(
-                                                            width = 1.dp,
+                                                            width = 0.8.dp,
                                                             brush = Brush.verticalGradient(
                                                                 listOf(
-                                                                    Color.White.copy(alpha = if (isDarkSurface) 0.72f else 0.98f),
-                                                                    FrostedSkyLight.copy(alpha = if (isDarkSurface) 0.34f else 0.56f)
+                                                                    Color.White.copy(alpha = if (isDarkSurface) 0.36f else 0.96f),
+                                                                    FrostedSkyLight.copy(alpha = if (isDarkSurface) 0.16f else 0.50f)
                                                                 )
                                                             ),
                                                             shape = RoundedCornerShape(24.dp)
@@ -792,7 +792,7 @@ fun PurePlayApp(
                                                 )
                                             }
 
-                                            // 5 Icon-Only Slots: [Home] [Subscriptions] [+] [Browser] [Avatar N]
+                                            // 5 Unified Icon-Only Slots: [Home] [Subscriptions] [⊕] [Browser] [Avatar N]
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxSize()
@@ -804,47 +804,29 @@ fun PurePlayApp(
                                                         Box(
                                                             modifier = Modifier
                                                                 .weight(1f)
-                                                                .fillMaxHeight(),
+                                                                .fillMaxHeight()
+                                                                .clip(RoundedCornerShape(24.dp))
+                                                                .clickable(onClick = viewModel::openPasteDialog)
+                                                                .testTag("nav_quick_paste_button"),
                                                             contentAlignment = Alignment.Center
                                                         ) {
                                                             Box(
                                                                 modifier = Modifier
-                                                                    .size(42.dp)
-                                                                    .clip(CircleShape)
-                                                                    .background(
-                                                                        Brush.verticalGradient(
-                                                                            if (isDarkSurface) {
-                                                                                listOf(
-                                                                                    Color.White.copy(alpha = 0.22f),
-                                                                                    Color.White.copy(alpha = 0.07f)
-                                                                                )
-                                                                            } else {
-                                                                                listOf(
-                                                                                    Color.White.copy(alpha = 0.86f),
-                                                                                    Color(0xA6E1F0FF)
-                                                                                )
-                                                                            }
-                                                                        )
-                                                                    )
+                                                                    .size(24.dp)
                                                                     .border(
-                                                                        width = 0.9.dp,
-                                                                        brush = Brush.verticalGradient(
-                                                                            listOf(
-                                                                                Color.White.copy(alpha = if (isDarkSurface) 0.46f else 0.95f),
-                                                                                FrostedSkyLight.copy(alpha = 0.22f)
-                                                                            )
-                                                                        ),
+                                                                        width = 1.65.dp,
+                                                                        color = if (isDarkSurface) Color.White.copy(alpha = 0.80f)
+                                                                        else MaterialTheme.colorScheme.onSurfaceVariant,
                                                                         shape = CircleShape
-                                                                    )
-                                                                    .clickable(onClick = viewModel::openPasteDialog)
-                                                                    .testTag("nav_quick_paste_button"),
+                                                                    ),
                                                                 contentAlignment = Alignment.Center
                                                             ) {
                                                                 Icon(
                                                                     imageVector = Icons.Filled.Add,
                                                                     contentDescription = stringResource(R.string.action_paste_link),
-                                                                    tint = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
-                                                                    modifier = Modifier.size(21.dp)
+                                                                    tint = if (isDarkSurface) Color.White.copy(alpha = 0.84f)
+                                                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    modifier = Modifier.size(16.dp)
                                                                 )
                                                             }
                                                         }
@@ -871,7 +853,7 @@ fun PurePlayApp(
                                                         if (dest.tab == MainTab.YOU) {
                                                             Box(
                                                                 modifier = Modifier
-                                                                    .size(28.dp)
+                                                                    .size(24.dp)
                                                                     .clip(CircleShape)
                                                                     .background(
                                                                         Brush.linearGradient(
@@ -880,14 +862,14 @@ fun PurePlayApp(
                                                                     )
                                                                     .border(
                                                                         width = if (isSelected) 1.6.dp else 1.dp,
-                                                                        color = Color.White.copy(alpha = if (isSelected) 0.95f else 0.50f),
+                                                                        color = Color.White.copy(alpha = if (isSelected) 0.95f else 0.42f),
                                                                         shape = CircleShape
                                                                     ),
                                                                 contentAlignment = Alignment.Center
                                                             ) {
                                                                 Text(
                                                                     text = "N",
-                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    style = MaterialTheme.typography.labelSmall,
                                                                     fontWeight = FontWeight.Bold,
                                                                     color = Color.White
                                                                 )
@@ -899,10 +881,10 @@ fun PurePlayApp(
                                                                 tint = if (isSelected) {
                                                                     if (isDarkSurface) Color.White else MaterialTheme.colorScheme.primary
                                                                 } else {
-                                                                    if (isDarkSurface) Color.White.copy(alpha = 0.72f)
+                                                                    if (isDarkSurface) Color.White.copy(alpha = 0.74f)
                                                                     else MaterialTheme.colorScheme.onSurfaceVariant
                                                                 },
-                                                                modifier = Modifier.size(23.dp)
+                                                                modifier = Modifier.size(22.dp)
                                                             )
                                                         }
                                                     }
