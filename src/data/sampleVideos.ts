@@ -88,7 +88,8 @@ export const SAMPLE_VIDEOS: VideoItem[] = [
     title: 'lofi hip hop radio — beats to relax/study to',
     channelName: 'Lofi Girl',
     channelHandle: '@LofiGirl',
-    channelAvatar: null,
+    channelAvatar:
+      'https://yt3.ggpht.com/REcZL_LGu0DaDaC-G7VIbN0uE_5l-i_dw6ZvOETRnY3pRhUmfkOq6C1MLephPZkV4VSzQAhEi_4=s176-c-k-c0x00ffffff-no-rj',
     viewsText: 'Đang phát trực tiếp',
     publishedText: 'Phát trực tiếp 24/7',
     durationText: 'LIVE',
@@ -109,7 +110,8 @@ export const SAMPLE_VIDEOS: VideoItem[] = [
     title: 'Big Buck Bunny 60fps 4K — Official Blender Open Movie',
     channelName: 'Blender',
     channelHandle: '@BlenderOfficial',
-    channelAvatar: null,
+    channelAvatar:
+      'https://yt3.ggpht.com/ytc/AIdro_nqhez5E1j4YzrCvzTAAB6z_KDFFZznqWv0x-vfY2gsXdY=s176-c-k-c0x00ffffff-no-rj',
     viewsText: '17 Tr lượt xem',
     publishedText: '4K 60fps HDR',
     durationText: '10:35',
@@ -126,15 +128,16 @@ export const SAMPLE_VIDEOS: VideoItem[] = [
     ],
   },
   {
-    id: '86YLFOog4GM',
-    title: 'Earth From Space: Live Views From the International Space Station (ISS)',
+    id: 'iTHUUjTA-LI',
+    title: 'Seeing Earth as Only NASA Can — Ultra HD Views From Space',
     channelName: 'NASA',
     channelHandle: '@NASA',
-    channelAvatar: null,
+    channelAvatar:
+      'https://yt3.ggpht.com/eIf5fNPcIcj9ig-wZBeq4stFy1lgjWTW1nLT5dYlFkHZprZ03QBiMcbpwNMB6XSBjrSFGtAGQg=s176-c-k-c0x00ffffff-no-rj',
     viewsText: '4,2 Tr lượt xem',
-    publishedText: 'Trực tiếp từ vũ trụ',
-    durationText: 'LIVE',
-    thumbnail: 'https://i.ytimg.com/vi/86YLFOog4GM/hqdefault.jpg',
+    publishedText: 'Khám phá vũ trụ',
+    durationText: '4K',
+    thumbnail: 'https://i.ytimg.com/vi/iTHUUjTA-LI/hqdefault.jpg',
     category: 'travel',
     comments: [
       {
@@ -151,7 +154,8 @@ export const SAMPLE_VIDEOS: VideoItem[] = [
     title: 'The Last Human – A Glimpse Into The Far Future',
     channelName: 'Kurzgesagt – In a Nutshell',
     channelHandle: '@kurzgesagt',
-    channelAvatar: null,
+    channelAvatar:
+      'https://yt3.ggpht.com/ytc/AIdro_n1Ribd7LwdP_qKtqWL3ZDfIgv9M1d6g78VwpHGXVR2Ir4=s176-c-k-c0x00ffffff-no-rj',
     viewsText: '15 Tr lượt xem',
     publishedText: 'Khoa học & Vũ trụ',
     durationText: '10:56',

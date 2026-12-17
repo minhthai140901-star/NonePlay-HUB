@@ -27,6 +27,9 @@ import {
   Clock,
   Volume2,
   VolumeX,
+  Bell,
+  BellRing,
+  ChevronRight,
 } from 'lucide-react';
 import { SAMPLE_VIDEOS } from './data/sampleVideos';
 import {
@@ -43,25 +46,43 @@ import { usePlayerPreferences } from './hooks/usePlayerPreferences';
 import { BrandMark, GlassIconButton } from './components/BrandMark';
 import { ChannelAvatar } from './components/ChannelAvatar';
 import { FloatingGlassDock, DesktopNavigationRail } from './components/FloatingGlassDock';
-import { VideoFeedView } from './components/VideoFeedView';
+import { VideoFeedView, HorizontalDragStrip } from './components/VideoFeedView';
 import { InteractivePlayerSheet } from './components/InteractivePlayerSheet';
 import {
   PersistentYouTubePlayer,
+  preloadYouTubeIframeAPI,
   type PersistentPlayerHandle,
 } from './components/PersistentYouTubePlayer';
 import { FloatingShortcutBubble } from './components/FloatingShortcutBubble';
 import { SpeedSettingsSheet } from './components/SpeedSettingsSheet';
+import { YouTubeScrubberBar } from './components/YouTubeScrubberBar';
 import {
   AudioEqualizerSheet,
   SleepTimerSheet,
   PasteLinkDialog,
   PureFocusChrome,
+  ShareVideoSheet,
 } from './components/NonePlayUtilitySheets';
 import { SearchOverlay } from './components/SearchOverlay';
 import { LiquidGlassOptics } from './components/LiquidGlassOptics';
+import { ChannelProfileView, type ChannelTarget } from './components/ChannelProfileView';
+import {
+  PrivacySecurityOverlays,
+  LOCK_ACTIVE_STORAGE_KEY,
+  PIN_HASH_STORAGE_KEY,
+} from './components/PrivacyAndLegalSection';
+import {
+  formatGoogleAuthError,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeGoogleAuthState,
+  type GoogleUserProfile,
+} from './lib/googleAuth';
+import { HeaderGoogleAccountControl } from './components/GoogleAccountCard';
 
 const SAVED_STORAGE_KEY = 'noneplay_saved_ids_v1';
 const HISTORY_STORAGE_KEY = 'noneplay_history_ids_v1';
+const SUBSCRIBED_CHANNELS_KEY = 'noneplay_subscribed_channels_v1';
 const SHIELD_STORAGE_KEY = 'noneplay_shield_prefs_v1';
 const EQ_STORAGE_KEY = 'noneplay_eq_settings_v1';
 
@@ -76,6 +97,9 @@ const DEFAULT_SHIELD_PREFS: ShieldPreferences = {
   darkMode: true,
   shortcutBubbleOpacityPercent: 85,
   brightnessPercent: 100,
+  biometricLockEnabled: false,
+  blurOnAppSwitch: false,
+  feedAutoplayMode: 'always',
 };
 
 const DEFAULT_EQ: EqSettings = {
@@ -145,6 +169,22 @@ export default function App() {
   const [miniCollapsed, setMiniCollapsed] = useState(false);
   const [pureFocusMode, setPureFocusMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackTime, setPlaybackTime] = useState(0);
+  const [playbackDuration, setPlaybackDuration] = useState(0);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const [scrubPreviewTime, setScrubPreviewTime] = useState<number | null>(null);
+
+  useEffect(() => {
+    setPlaybackTime(0);
+    setPlaybackDuration(0);
+    setIsScrubbing(false);
+    setScrubPreviewTime(null);
+  }, [activeVideo?.id]);
+
+  // Warm up YouTube IFrame API immediately on app load so opening any video auto-plays instantly
+  useEffect(() => {
+    preloadYouTubeIframeAPI();
+  }, []);
   const [isAudioOnly, setIsAudioOnly] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
   const [contentTab, setContentTab] = useState<ContentTab>('upnext');
@@ -156,11 +196,114 @@ export default function App() {
   const [eqOpen, setEqOpen] = useState(false);
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
   const [pasteLinkOpen, setPasteLinkOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [activeChannel, setActiveChannel] = useState<ChannelTarget | null>(null);
+  const [subscribedChannels, setSubscribedChannels] = useState<ChannelTarget[]>(() => {
+    const isSafeStoredImg = (u: unknown): string | null => {
+      if (typeof u !== 'string' || !u || u.length > 500) return null;
+      if (u.startsWith('/api/youtube/avatar-proxy?url=')) return u;
+      try {
+        const p = new URL(u);
+        if (
+          p.protocol === 'https:' &&
+          !p.username &&
+          !p.password &&
+          (p.hostname === 'yt3.googleusercontent.com' ||
+            p.hostname === 'yt3.ggpht.com' ||
+            p.hostname === 'i.ytimg.com' ||
+            p.hostname === 'i9.ytimg.com')
+        ) {
+          return p.toString();
+        }
+      } catch {
+        return null;
+      }
+      return null;
+    };
+
+    try {
+      const raw = localStorage.getItem(SUBSCRIBED_CHANNELS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((item): item is ChannelTarget => Boolean(item && typeof item.name === 'string'))
+            .slice(0, 80)
+            .map((item) => ({
+              name: item.name.slice(0, 100),
+              handle: typeof item.handle === 'string' ? item.handle.slice(0, 64) : undefined,
+              channelId: typeof item.channelId === 'string' ? item.channelId.slice(0, 40) : undefined,
+              avatar: isSafeStoredImg(item.avatar),
+              bannerThumb: isSafeStoredImg(item.bannerThumb) || undefined,
+            }));
+        }
+      }
+    } catch {
+      // ignore
+    }
+    const defaults = new Map<string, ChannelTarget>();
+    SAMPLE_VIDEOS.forEach((v) => {
+      const k = v.channelName.trim().toLowerCase();
+      if (!defaults.has(k)) {
+        defaults.set(k, {
+          name: v.channelName,
+          handle: v.channelHandle,
+          avatar: v.channelAvatar,
+          bannerThumb: v.thumbnail,
+        });
+      }
+    });
+    return Array.from(defaults.values());
+  });
   const [sleepTimerRemainingSeconds, setSleepTimerRemainingSeconds] = useState<number | null>(null);
+  const [biometricLocked, setBiometricLocked] = useState<boolean>(() => {
+    try {
+      return Boolean(
+        shieldPrefs.biometricLockEnabled && localStorage.getItem(LOCK_ACTIVE_STORAGE_KEY) === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
+  const hiddenSinceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      if (biometricLocked && shieldPrefs.biometricLockEnabled) {
+        localStorage.setItem(LOCK_ACTIVE_STORAGE_KEY, '1');
+      } else {
+        localStorage.removeItem(LOCK_ACTIVE_STORAGE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [biometricLocked, shieldPrefs.biometricLockEnabled]);
+
+  useEffect(() => {
+    if (!shieldPrefs.biometricLockEnabled) {
+      setBiometricLocked(false);
+      hiddenSinceRef.current = null;
+      return;
+    }
+    const onVisChange = () => {
+      if (document.hidden) {
+        hiddenSinceRef.current = Date.now();
+      } else if (hiddenSinceRef.current && Date.now() - hiddenSinceRef.current >= 15000) {
+        setBiometricLocked(true);
+        hiddenSinceRef.current = null;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, [shieldPrefs.biometricLockEnabled]);
   const [commentInput, setCommentInput] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [headerVisible, setHeaderVisible] = useState(true);
+  const [googleUser, setGoogleUser] = useState<GoogleUserProfile | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const playerRef = useRef<PersistentPlayerHandle | null>(null);
   const hydratedIdsRef = useRef<Set<string>>(new Set());
@@ -174,6 +317,104 @@ export default function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2600);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    try {
+      const unsubscribe = subscribeGoogleAuthState((user) => {
+        if (!active) return;
+        setGoogleUser(user);
+        setAuthLoading(false);
+      });
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    } catch {
+      setAuthLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+  }, []);
+
+  const handleGoogleSignIn = useCallback(async () => {
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      const profile = await signInWithGoogle();
+      setGoogleUser(profile);
+      showToast(`Chào mừng ${profile.displayName || profile.email || 'bạn'} đến với NonePlay`);
+    } catch (error) {
+      const msg = formatGoogleAuthError(error);
+      setAuthError(msg);
+      showToast(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
+
+  const handleGoogleSignOut = useCallback(async () => {
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      await signOutGoogle();
+      setGoogleUser(null);
+      showToast('Đã đăng xuất tài khoản Google');
+    } catch {
+      const msg = 'Không thể đăng xuất lúc này. Vui lòng thử lại.';
+      setAuthError(msg);
+      showToast(msg);
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SUBSCRIBED_CHANNELS_KEY, JSON.stringify(subscribedChannels));
+    } catch {
+      // ignore storage errors
+    }
+  }, [subscribedChannels]);
+
+  const isChannelSubscribed = useCallback(
+    (channelName: string) =>
+      subscribedChannels.some(
+        (c) => c.name.trim().toLowerCase() === channelName.trim().toLowerCase()
+      ),
+    [subscribedChannels]
+  );
+
+  const handleToggleSubscribe = useCallback(
+    (channel: ChannelTarget) => {
+      const key = channel.name.trim().toLowerCase();
+      setSubscribedChannels((prev) => {
+        const exists = prev.some((c) => c.name.trim().toLowerCase() === key);
+        if (exists) {
+          showToast(`Đã hủy đăng ký kênh ${channel.name}`);
+          return prev.filter((c) => c.name.trim().toLowerCase() !== key);
+        }
+        showToast(`Đã đăng ký kênh ${channel.name}`);
+        return [channel, ...prev];
+      });
+    },
+    [showToast]
+  );
+
+  const handleOpenChannel = useCallback(
+    (channel: ChannelTarget) => {
+      setActiveChannel(channel);
+      setBubbleExpanded(false);
+      setPureFocusMode(false);
+      if (activeVideo) {
+        setMiniCollapsed(true);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setHeaderVisible(true);
+    },
+    [activeVideo]
+  );
 
   // Sync NonePlay Light / Dark Sapphire theme with <html>.dark
   useEffect(() => {
@@ -283,33 +524,49 @@ export default function App() {
           setLoadingAvatars((prev) => ({ ...prev, [item.id]: true }));
           try {
             const resp = await fetch(`/api/youtube/resolve?input=${encodeURIComponent(item.id)}`);
+            let resolvedAvatar: string | null = null;
+            let resolvedName: string | undefined;
+            let resolvedHandle: string | undefined;
             if (resp.ok) {
               const data = await resp.json();
               const resolved = data?.video || data;
-              if (!cancelled && resolved?.channelAvatar) {
-                setVideos((prev) =>
-                  prev.map((v) =>
-                    v.id === item.id
-                      ? {
-                          ...v,
-                          channelAvatar: resolved.channelAvatar,
-                          channelName: resolved.channelName || v.channelName,
-                          channelHandle: resolved.channelHandle || v.channelHandle,
-                        }
-                      : v
-                  )
-                );
-                setActiveVideo((curr) =>
-                  curr && curr.id === item.id
-                    ? {
-                        ...curr,
-                        channelAvatar: resolved.channelAvatar,
-                        channelName: resolved.channelName || curr.channelName,
-                        channelHandle: resolved.channelHandle || curr.channelHandle,
-                      }
-                    : curr
-                );
+              resolvedAvatar = resolved?.channelAvatar || null;
+              resolvedName = resolved?.channelName;
+              resolvedHandle = resolved?.channelHandle;
+            }
+            if (!resolvedAvatar && (item.channelHandle || item.channelId)) {
+              const params = new URLSearchParams();
+              if (item.channelHandle) params.set('handle', item.channelHandle);
+              if (item.channelId) params.set('channelId', item.channelId);
+              const chResp = await fetch(`/api/youtube/channel-avatar?${params.toString()}`);
+              if (chResp.ok) {
+                const chData = await chResp.json();
+                resolvedAvatar = chData?.avatarUrl || null;
               }
+            }
+            if (!cancelled && resolvedAvatar) {
+              setVideos((prev) =>
+                prev.map((v) =>
+                  v.id === item.id
+                    ? {
+                        ...v,
+                        channelAvatar: resolvedAvatar,
+                        channelName: resolvedName || v.channelName,
+                        channelHandle: resolvedHandle || v.channelHandle,
+                      }
+                    : v
+                )
+              );
+              setActiveVideo((curr) =>
+                curr && curr.id === item.id
+                  ? {
+                      ...curr,
+                      channelAvatar: resolvedAvatar,
+                      channelName: resolvedName || curr.channelName,
+                      channelHandle: resolvedHandle || curr.channelHandle,
+                    }
+                  : curr
+              );
             }
           } catch {
             // ignore network race
@@ -415,36 +672,6 @@ export default function App() {
     [videos]
   );
 
-  const handleWebSearch = useCallback(
-    async (queryOrUrl: string) => {
-      setFeedLoading(true);
-      try {
-        const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(queryOrUrl)}`);
-        const data = await resp.json();
-        const list: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
-        if (data?.directMatch && list.length === 1) {
-          handleSelectVideo(list[0]);
-          showToast('Đã mở video sạch không quảng cáo');
-          return;
-        }
-        if (list.length > 0) {
-          setVideos((prev) => {
-            const seen = new Set(list.map((i) => i.id));
-            return [...list, ...prev.filter((p) => !seen.has(p.id))];
-          });
-          showToast(`Tìm thấy ${list.length} video sẵn sàng phát sạch`);
-        } else {
-          showToast('Không tìm thấy video phù hợp');
-        }
-      } catch {
-        showToast('Không thể kết nối tìm kiếm lúc này');
-      } finally {
-        setFeedLoading(false);
-      }
-    },
-    [handleSelectVideo, showToast]
-  );
-
   const handleSubmitPasteLink = useCallback(
     async (urlOrId: string): Promise<string | null> => {
       try {
@@ -548,27 +775,17 @@ export default function App() {
     [setUserMuted, prefs.volume]
   );
 
-  const handleShareActive = useCallback(async () => {
+  const handleShareActive = useCallback(() => {
     if (!activeVideo) return;
-    const url = `https://www.youtube.com/watch?v=${activeVideo.id}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: activeVideo.title, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      showToast('Đã sao chép đường dẫn video');
-    } catch {
-      showToast('Đường dẫn: ' + url);
-    }
-  }, [activeVideo, showToast]);
+    setShareOpen(true);
+  }, [activeVideo]);
 
   const handleAddComment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeVideo || !commentInput.trim()) return;
     const newComment: VideoComment = {
       id: `local-${Date.now()}`,
-      author: 'Bạn',
+      author: googleUser?.displayName || 'Bạn',
       timeAgo: 'Vừa xong',
       text: commentInput.trim(),
       likes: '1',
@@ -591,8 +808,142 @@ export default function App() {
 
   const isPlayerExpanded = Boolean(activeVideo && !miniCollapsed && !pureFocusMode);
 
+  // Track viewport orientation so Landscape Fullscreen rotates 90deg seamlessly on portrait screens
+  const [isPortraitViewport, setIsPortraitViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerHeight > window.innerWidth : false
+  );
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsPortraitViewport(window.innerHeight > window.innerWidth);
+    };
+    window.addEventListener('resize', updateViewport);
+    window.addEventListener('orientationchange', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('orientationchange', updateViewport);
+    };
+  }, []);
+
+  const shouldRotateLandscape = Boolean(pureFocusMode && isPortraitViewport);
+
+  // Request native hardware landscape lock when entering fullscreen on mobile devices (graceful no-op on desktop)
+  useEffect(() => {
+    const orientationApi = (
+      typeof screen !== 'undefined' ? screen.orientation : undefined
+    ) as (ScreenOrientation & { lock?: (mode: string) => Promise<void>; unlock?: () => void }) | undefined;
+    if (!orientationApi) return;
+
+    if (pureFocusMode) {
+      orientationApi.lock?.('landscape')?.catch?.(() => {});
+    } else {
+      try {
+        orientationApi.unlock?.();
+      } catch {
+        // ignore unsupported browser unlock
+      }
+    }
+  }, [pureFocusMode]);
+
+  const handleSelectNav = useCallback(
+    (tab: MainNavTab) => {
+      setActiveChannel(null);
+      if (tab === activeNav) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setHeaderVisible(true);
+      } else {
+        setActiveNav(tab);
+        window.scrollTo({ top: 0 });
+      }
+      if (activeVideo && !miniCollapsed) {
+        setMiniCollapsed(true);
+        setPureFocusMode(false);
+      }
+    },
+    [activeNav, activeVideo, miniCollapsed]
+  );
+
+  // Lock BOTH html and body scroll while full-screen player or search overlay is open (eliminates double scrollbar completely)
+  useEffect(() => {
+    const shouldLock = Boolean(isPlayerExpanded || pureFocusMode || searchOpen);
+    if (!shouldLock) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [isPlayerExpanded, pureFocusMode, searchOpen]);
+
+  // Standard YouTube desktop keyboard shortcuts while watching expanded/fullscreen video
+  useEffect(() => {
+    if (!isPlayerExpanded && !pureFocusMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (
+        searchOpen ||
+        quickSettingsOpen ||
+        eqOpen ||
+        sleepTimerOpen ||
+        pasteLinkOpen ||
+        shareOpen ||
+        bubbleExpanded
+      ) {
+        return;
+      }
+
+      if (e.key === ' ' || e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        playerRef.current?.togglePlayPause();
+      } else if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        playerRef.current?.seekBy(-10);
+      } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        playerRef.current?.seekBy(10);
+      } else if (e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        handleMutedChange(!prefs.userMuted);
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setPureFocusMode((v) => !v);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (pureFocusMode) {
+          setPureFocusMode(false);
+        } else {
+          setMiniCollapsed(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isPlayerExpanded,
+    pureFocusMode,
+    searchOpen,
+    quickSettingsOpen,
+    eqOpen,
+    sleepTimerOpen,
+    pasteLinkOpen,
+    shareOpen,
+    bubbleExpanded,
+    prefs.userMuted,
+    handleMutedChange,
+  ]);
+
   return (
-    <div className="min-h-[100dvh] flex bg-[#EFF5FE] dark:bg-[#090B10] text-[#0B162C] dark:text-[#F2F7FF] transition-colors duration-200">
+    <div className="min-h-[100dvh] flex liquid-glass-canvas text-[#0B162C] dark:text-[#F2F7FF] transition-colors duration-200">
       {/* Non-blocking brightness dimmer (never uses CSS filter on root, so position:fixed stays rock-solid) */}
       {activeVideo && !miniCollapsed && shieldPrefs.brightnessPercent < 100 && (
         <div
@@ -610,21 +961,16 @@ export default function App() {
       {/* Desktop NavigationRail matching PurePlayApp.kt */}
       <DesktopNavigationRail
         activeNav={activeNav}
-        onSelectNav={(tab) => {
-          setActiveNav(tab);
-          if (activeVideo && !miniCollapsed) {
-            setMiniCollapsed(true);
-            setPureFocusMode(false);
-          }
-        }}
+        onSelectNav={handleSelectNav}
         onOpenAdd={() => setPasteLinkOpen(true)}
+        googleUser={googleUser}
       />
 
       {/* Main Content Shell (Discover / Subscriptions / WebYouTube / You) */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Scroll-Reactive Top App Bar: hides smoothly on scroll down, returns on slight scroll up */}
+        {/* Scroll-Reactive Top App Bar: YouTube iOS 26 Crystal-Clear Liquid Glass */}
         <header
-          className={`sticky top-0 z-30 h-[50px] sm:h-[54px] px-3 sm:px-4 md:px-6 bg-[#EFF5FE]/80 dark:bg-[#090B10]/76 backdrop-blur-2xl border-b border-[#B3CFF5]/35 dark:border-white/10 flex items-center justify-between gap-2 sm:gap-3 will-change-transform transition-[transform,opacity] duration-250 ease-out ${
+          className={`sticky top-0 z-30 h-[50px] sm:h-[54px] px-3 sm:px-4 md:px-6 liquid-glass-bar border-b border-white/50 dark:border-white/10 flex items-center justify-between gap-2 sm:gap-3 will-change-transform transition-[transform,opacity] duration-250 ease-out ${
             headerVisible
               ? 'translate-y-0 opacity-100'
               : '-translate-y-full opacity-0 pointer-events-none'
@@ -656,88 +1002,163 @@ export default function App() {
               {shieldPrefs.darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </GlassIconButton>
 
-            <button
-              type="button"
-              onClick={() => setActiveNav('you')}
-              aria-label="Không gian của bạn"
-              className={`w-9 h-9 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-sm flex items-center justify-center border-2 transition-all active:scale-95 ${
-                activeNav === 'you'
-                  ? 'border-[#38D4FF] shadow-[0_0_12px_rgba(56,212,255,0.55)]'
-                  : 'border-white/50'
-              }`}
-            >
-              N
-            </button>
+            <HeaderGoogleAccountControl
+              user={googleUser}
+              authLoading={authLoading}
+              authBusy={authBusy}
+              authError={authError}
+              activeYouTab={activeNav === 'you'}
+              onSignIn={handleGoogleSignIn}
+              onSignOut={handleGoogleSignOut}
+              onOpenYouTab={() => handleSelectNav('you')}
+              onClearError={() => setAuthError(null)}
+            />
           </div>
         </header>
 
-        {/* Active 4-Tab Screen Body */}
+        {/* Active 4-Tab Screen Body (or Creator Channel Owner Page) */}
         <main
           className={`flex-1 ${
-            activeVideo && miniCollapsed ? 'pb-40 lg:pb-12' : 'pb-24 lg:pb-10'
+            activeVideo && miniCollapsed ? 'pb-44 lg:pb-12' : 'pb-28 lg:pb-10'
           }`}
         >
-          <VideoFeedView
-            activeNav={activeNav}
-            category={category}
-            headerVisible={headerVisible}
-            onCategoryChange={handleCategoryChange}
-            videos={videos}
-            activeVideoId={activeVideo?.id ?? null}
-            savedIds={savedIds}
-            historyIds={historyIds}
-            loadingAvatars={loadingAvatars}
-            feedLoading={feedLoading}
-            shieldPrefs={shieldPrefs}
-            autoplayNext={prefs.autoplayNext}
-            sleepTimerRemainingSeconds={sleepTimerRemainingSeconds}
-            onUpdateShield={updateShieldPrefs}
-            onSetAutoplayNext={setAutoplayNext}
-            onSelectVideo={handleSelectVideo}
-            onToggleSave={handleToggleSave}
-            onClearHistory={() => {
-              setHistoryIds([]);
-              showToast('Đã xóa toàn bộ lịch sử xem');
-            }}
-            onOpenSearch={() => setSearchOpen(true)}
-            onOpenPasteLink={() => setPasteLinkOpen(true)}
-            onOpenEq={() => setEqOpen(true)}
-            onOpenSleepTimer={() => setSleepTimerOpen(true)}
-            onWebSearch={handleWebSearch}
-            onRefreshFeed={async () => {
-              const activeMeta = NONEPLAY_CATEGORIES.find((c) => c.id === category);
-              const refreshQuery =
-                activeNav === 'subscriptions'
-                  ? 'MixiGaming mới nhất'
-                  : activeMeta?.query || 'nhạc việt lofi chill';
-              try {
-                const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(refreshQuery)}`);
-                if (resp.ok) {
-                  const data = await resp.json();
-                  const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
-                  if (fetched.length > 0) {
-                    setVideos((prev) => {
-                      const existingMap = new Map(prev.map((p) => [p.id, p]));
-                      const freshTagged = fetched.map((item) => ({
-                        ...item,
-                        channelAvatar: item.channelAvatar || existingMap.get(item.id)?.channelAvatar || null,
-                        category: category,
-                      }));
-                      const freshIds = new Set(freshTagged.map((i) => i.id));
-                      return [...freshTagged, ...prev.filter((p) => !freshIds.has(p.id))];
-                    });
-                  }
+          {activeChannel ? (
+            <ChannelProfileView
+              channel={activeChannel}
+              localVideos={videos}
+              activeVideoId={activeVideo?.id ?? null}
+              savedIds={savedIds}
+              isSubscribed={isChannelSubscribed(activeChannel.name)}
+              feedAutoplayMode={shieldPrefs.feedAutoplayMode}
+              inlineAutoplaySuspended={Boolean(
+                isPlayerExpanded ||
+                  (activeVideo && isPlaying) ||
+                  searchOpen ||
+                  pasteLinkOpen ||
+                  shareOpen ||
+                  biometricLocked
+              )}
+              onToggleSubscribe={handleToggleSubscribe}
+              onSelectVideo={handleSelectVideo}
+              onToggleSave={handleToggleSave}
+              onBack={() => setActiveChannel(null)}
+              onToast={showToast}
+            />
+          ) : (
+            <VideoFeedView
+              activeNav={activeNav}
+              category={category}
+              headerVisible={headerVisible}
+              onCategoryChange={handleCategoryChange}
+              videos={videos}
+              activeVideoId={activeVideo?.id ?? null}
+              savedIds={savedIds}
+              historyIds={historyIds}
+              subscribedChannels={subscribedChannels}
+              isChannelSubscribed={isChannelSubscribed}
+              onToggleSubscribe={handleToggleSubscribe}
+              loadingAvatars={loadingAvatars}
+              feedLoading={feedLoading}
+              shieldPrefs={shieldPrefs}
+              autoplayNext={prefs.autoplayNext}
+              inlineAutoplaySuspended={Boolean(
+                isPlayerExpanded ||
+                  (activeVideo && isPlaying) ||
+                  searchOpen ||
+                  pasteLinkOpen ||
+                  shareOpen ||
+                  biometricLocked
+              )}
+              sleepTimerRemainingSeconds={sleepTimerRemainingSeconds}
+              googleUser={googleUser}
+              authLoading={authLoading}
+              authBusy={authBusy}
+              authError={authError}
+              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleSignOut={handleGoogleSignOut}
+              onUpdateShield={updateShieldPrefs}
+              onSetAutoplayNext={setAutoplayNext}
+              onSelectVideo={handleSelectVideo}
+              onOpenChannel={handleOpenChannel}
+              onToggleSave={handleToggleSave}
+              onClearHistory={() => {
+                setHistoryIds([]);
+                showToast('Đã xóa toàn bộ lịch sử xem');
+              }}
+              onOpenPasteLink={() => setPasteLinkOpen(true)}
+              onOpenEq={() => setEqOpen(true)}
+              onOpenSleepTimer={() => setSleepTimerOpen(true)}
+              onTriggerLockNow={() => setBiometricLocked(true)}
+              onResetAllData={() => {
+                if (googleUser) {
+                  void signOutGoogle().catch(() => {});
+                  setGoogleUser(null);
                 }
-              } catch {
-                // ignore offline errors and still re-trigger avatar hydration
-              }
-              // Retry hydrating any video still missing a real channel avatar
-              videos.forEach((v) => {
-                if (!v.channelAvatar) hydratedIdsRef.current.delete(v.id);
-              });
-              setVideos((prev) => [...prev]);
-            }}
-          />
+                try {
+                  [
+                    SAVED_STORAGE_KEY,
+                    HISTORY_STORAGE_KEY,
+                    SUBSCRIBED_CHANNELS_KEY,
+                    SHIELD_STORAGE_KEY,
+                    EQ_STORAGE_KEY,
+                    LOCK_ACTIVE_STORAGE_KEY,
+                    PIN_HASH_STORAGE_KEY,
+                    'noneplay_shortcut_dock_v2',
+                    'noneplay_prefs_v1',
+                  ].forEach((k) => window.localStorage.removeItem(k));
+                } catch {
+                  // ignore
+                }
+                setSavedIds([]);
+                setHistoryIds([]);
+                setSubscribedChannels([]);
+                setShieldPrefs(DEFAULT_SHIELD_PREFS);
+                setEqSettings(DEFAULT_EQ);
+                setActiveVideo(null);
+                setActiveChannel(null);
+                setMiniCollapsed(false);
+                setPureFocusMode(false);
+                setBiometricLocked(false);
+                setSleepTimerRemainingSeconds(null);
+                setActiveNav('home');
+                showToast('Đã xóa toàn bộ dữ liệu cục bộ và đặt lại NonePlay');
+              }}
+              onToast={showToast}
+              onRefreshFeed={async () => {
+                const activeMeta = NONEPLAY_CATEGORIES.find((c) => c.id === category);
+                const refreshQuery =
+                  activeNav === 'subscriptions'
+                    ? 'MixiGaming mới nhất'
+                    : activeMeta?.query || 'nhạc việt lofi chill';
+                try {
+                  const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(refreshQuery)}`);
+                  if (resp.ok) {
+                    const data = await resp.json();
+                    const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
+                    if (fetched.length > 0) {
+                      setVideos((prev) => {
+                        const existingMap = new Map(prev.map((p) => [p.id, p]));
+                        const freshTagged = fetched.map((item) => ({
+                          ...item,
+                          channelAvatar: item.channelAvatar || existingMap.get(item.id)?.channelAvatar || null,
+                          category: category,
+                        }));
+                        const freshIds = new Set(freshTagged.map((i) => i.id));
+                        return [...freshTagged, ...prev.filter((p) => !freshIds.has(p.id))];
+                      });
+                    }
+                  }
+                } catch {
+                  // ignore offline errors and still re-trigger avatar hydration
+                }
+                // Retry hydrating any video still missing a real channel avatar
+                videos.forEach((v) => {
+                  if (!v.channelAvatar) hydratedIdsRef.current.delete(v.id);
+                });
+                setVideos((prev) => [...prev]);
+              }}
+            />
+          )}
         </main>
       </div>
 
@@ -745,8 +1166,9 @@ export default function App() {
       {!isPlayerExpanded && !pureFocusMode && (
         <FloatingGlassDock
           activeNav={activeNav}
-          onSelectNav={(tab) => setActiveNav(tab)}
+          onSelectNav={handleSelectNav}
           onOpenAdd={() => setPasteLinkOpen(true)}
+          googleUser={googleUser}
         />
       )}
 
@@ -759,31 +1181,48 @@ export default function App() {
               ? 'fixed inset-0 z-50 bg-black flex items-center justify-center'
               : miniCollapsed
                 ? 'fixed inset-0 z-40 pointer-events-none'
-                : 'fixed inset-0 z-40 bg-[#EFF5FE] dark:bg-[#090B10] overflow-y-auto'
+                : 'fixed inset-0 z-40 liquid-glass-canvas overflow-y-auto no-scrollbar'
           }
         >
-          {/* Expanded Top Bar */}
+          {/* Expanded Top Bar (YouTube iOS 26 Liquid Glass) */}
           {isPlayerExpanded && (
-            <div className="sticky top-0 z-30 h-[52px] px-3 md:px-6 bg-[#EFF5FE]/92 dark:bg-[#090B10]/92 backdrop-blur-xl border-b border-[#B3CFF5]/40 dark:border-[#2D3A54]/40 flex items-center justify-between gap-2">
+            <div className="sticky top-0 z-30 h-[52px] px-3 md:px-6 liquid-glass-bar border-b border-white/45 dark:border-white/10 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <GlassIconButton
                   size="sm"
-                  onClick={() => setMiniCollapsed(true)}
-                  aria-label="Thu gọn trình phát xuống thanh nổi"
+                  onClick={() => {
+                    setMiniCollapsed(true);
+                    setBubbleExpanded(false);
+                  }}
+                  aria-label="Thu gọn video dạng cửa sổ nhỏ"
+                  title="Thu nhỏ video"
                 >
                   <ChevronDown className="w-5 h-5" />
                 </GlassIconButton>
                 <BrandMark className="w-7 h-7 hidden sm:flex" />
-                <span className="font-display text-sm font-bold truncate text-[#0B162C] dark:text-[#F2F7FF]">
-                  {activeVideo.channelName}
-                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenChannel({
+                      name: activeVideo.channelName,
+                      handle: activeVideo.channelHandle,
+                      avatar: activeVideo.channelAvatar,
+                      bannerThumb: activeVideo.thumbnail,
+                    })
+                  }
+                  className="font-display text-sm font-bold truncate text-[#0B162C] dark:text-[#F2F7FF] hover:text-[#145CF0] dark:hover:text-[#38D4FF] transition-colors flex items-center gap-0.5 min-w-0"
+                  title={`Vào kênh ${activeVideo.channelName}`}
+                >
+                  <span className="truncate">{activeVideo.channelName}</span>
+                  <ChevronRight className="w-3.5 h-3.5 opacity-65 shrink-0" />
+                </button>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setQuickSettingsOpen(true)}
-                  className="min-h-[36px] px-2.5 rounded-xl bg-[#D4E5FC] dark:bg-[#171C28] border border-[#B3CFF5] dark:border-[#2D3A54] font-mono text-xs font-bold tabular-nums text-[#145CF0] dark:text-[#38D4FF]"
+                  className="liquid-glass-orb min-h-[36px] px-3 rounded-full font-mono text-xs font-bold tabular-nums text-[#145CF0] dark:text-[#38D4FF] active:scale-95 transition-transform"
                 >
                   {formattedSpeed}
                 </button>
@@ -830,24 +1269,67 @@ export default function App() {
             </div>
           )}
 
-          {/* Main Player Grid (or Pure Focus Frame, or Floating Mini-Player) */}
+          {/* Main Player Grid (or Rotated Aspect-Ratio Landscape Fullscreen, or Floating Mini-Player) */}
           <div
             className={
               pureFocusMode
-                ? 'w-full max-w-[1440px] px-0 md:px-4'
+                ? 'flex items-center justify-center overflow-hidden bg-black'
                 : miniCollapsed
                   ? ''
                   : 'max-w-[1520px] mx-auto lg:px-6 lg:py-5 pb-28 lg:pb-10 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_356px] xl:grid-cols-[minmax(0,1fr)_396px] lg:gap-6 items-start'
             }
+            style={
+              pureFocusMode
+                ? shouldRotateLandscape
+                  ? {
+                      width: '100dvh',
+                      height: '100vw',
+                      flexShrink: 0,
+                      transform: 'rotate(90deg)',
+                      transformOrigin: 'center center',
+                      transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    }
+                  : {
+                      width: '100vw',
+                      height: '100dvh',
+                      flexShrink: 0,
+                    }
+                : undefined
+            }
           >
             {/* Primary Column: Persistent Video Stage + Metadata + Controls */}
-            <div className="min-w-0">
+            <div
+              className={
+                pureFocusMode
+                  ? 'flex items-center justify-center overflow-hidden'
+                  : 'min-w-0'
+              }
+              style={
+                pureFocusMode
+                  ? prefs.fitMode === 'fill'
+                    ? { width: '100%', height: '100%' }
+                    : shouldRotateLandscape
+                      ? {
+                          width: 'min(100dvh, calc(100vw * 16 / 9))',
+                          height: 'min(100vw, calc(100dvh * 9 / 16))',
+                        }
+                      : {
+                          width: 'min(100vw, calc(100dvh * 16 / 9))',
+                          height: 'min(100dvh, calc(100vw * 9 / 16))',
+                        }
+                  : undefined
+              }
+            >
               <InteractivePlayerSheet
                 video={activeVideo}
                 fitMode={prefs.fitMode}
                 miniCollapsed={miniCollapsed && !pureFocusMode}
+                isFullscreenMode={pureFocusMode}
+                isRotatedLandscape={shouldRotateLandscape}
                 hideCollapsedBanner={true}
                 isPlaying={isPlaying}
+                currentTime={playbackTime}
+                duration={playbackDuration}
                 brightnessPercent={shieldPrefs.brightnessPercent}
                 volumePercent={prefs.userMuted ? 0 : prefs.volume}
                 onMiniCollapsedChange={(collapsed) => {
@@ -857,10 +1339,19 @@ export default function App() {
                 onFitModeChange={setFitMode}
                 onTogglePlayPause={() => playerRef.current?.togglePlayPause()}
                 onSeekBy={(sec) => playerRef.current?.seekBy(sec)}
+                onSeekTo={(sec) => {
+                  setPlaybackTime(sec);
+                  playerRef.current?.seekTo(sec);
+                }}
+                onScrubPreviewChange={(previewSec) => {
+                  setScrubPreviewTime(previewSec);
+                  setIsScrubbing(previewSec !== null);
+                }}
                 onHoldSpeedChange={handleHoldSpeedChange}
                 onBrightnessChange={(val) => updateShieldPrefs({ brightnessPercent: val })}
                 onVolumeChange={handleVolumeChange}
                 onEnterPureFocus={() => setPureFocusMode(true)}
+                onExitPureFocus={() => setPureFocusMode(false)}
                 onNext={handlePlayNext}
                 onClose={() => {
                   setActiveVideo(null);
@@ -870,7 +1361,7 @@ export default function App() {
                 onGestureToast={showToast}
               >
                 {({ liveZoomScale, isGestureActive }) => (
-                  <div className="relative w-full">
+                  <div className={pureFocusMode ? 'relative w-full h-full' : 'relative w-full'}>
                     <PersistentYouTubePlayer
                       ref={playerRef}
                       videoId={activeVideo.id}
@@ -882,43 +1373,69 @@ export default function App() {
                       volume={prefs.volume}
                       userMuted={prefs.userMuted}
                       isMini={miniCollapsed && !pureFocusMode}
+                      isLandscapeFullscreen={pureFocusMode}
                       liveZoomScale={liveZoomScale}
                       isGestureActive={isGestureActive}
                       onPlayingChange={setIsPlaying}
+                      onProgressChange={(current, duration) => {
+                        if (!isScrubbing) {
+                          setPlaybackTime(current);
+                        }
+                        if (duration > 0) {
+                          setPlaybackDuration(duration);
+                        }
+                      }}
                       onUserMutedChange={handleMutedChange}
                       onVideoEnded={handleVideoEnded}
                       onRateCapChange={setRateInfo}
                     />
 
-                    {/* Audio-Only Frosted Cover (keeps iframe audio playing smoothly!) */}
+                    {/* Audio-Only Liquid Glass Cover (keeps iframe audio playing smoothly!) */}
                     {isAudioOnly && !miniCollapsed && (
-                      <div className="absolute inset-0 z-20 bg-gradient-to-br from-[#0A1730]/95 via-[#0E2144]/95 to-[#090B10]/98 backdrop-blur-2xl flex flex-col items-center justify-center p-5 text-center">
-                        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center shadow-xl mb-3">
-                          <Headphones className="w-8 h-8" />
+                      <div className="absolute inset-0 z-20 bg-[#070B14]/75 backdrop-blur-2xl flex items-center justify-center p-4">
+                        <div className="liquid-glass-hud rounded-[24px] px-5 py-4 flex flex-col items-center justify-center text-center max-w-xs w-full">
+                          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] border border-white/55 text-white flex items-center justify-center shadow-xl mb-2.5">
+                            <Headphones className="w-7 h-7" />
+                          </div>
+                          <p className="font-display text-sm font-bold text-white line-clamp-1">
+                            Đang phát chế độ Chỉ nghe nhạc
+                          </p>
+                          <p className="text-xs text-white/75 mt-1 line-clamp-1">
+                            {activeVideo.channelName} • Tiết kiệm pin
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setIsAudioOnly(false)}
+                            className="liquid-glass-orb mt-3.5 min-h-[36px] px-4 rounded-full text-xs font-semibold text-white flex items-center gap-1.5 active:scale-95 transition-transform"
+                          >
+                            <Video className="w-4 h-4" />
+                            <span>Hiện lại khung hình</span>
+                          </button>
                         </div>
-                        <p className="font-display text-sm font-bold text-white line-clamp-1 max-w-md">
-                          Đang phát chế độ Chỉ nghe nhạc
-                        </p>
-                        <p className="text-xs text-[#9EB5D6] mt-1">
-                          {activeVideo.channelName} • Tiết kiệm pin khi nghe dài
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setIsAudioOnly(false)}
-                          className="mt-4 min-h-[38px] px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-semibold text-white flex items-center gap-1.5"
-                        >
-                          <Video className="w-4 h-4" />
-                          <span>Hiện lại khung hình</span>
-                        </button>
                       </div>
                     )}
                   </div>
                 )}
               </InteractivePlayerSheet>
 
-              {/* Expanded Video Metadata, Channel Logo, Mode Switcher & Transport Bar */}
+              {/* Expanded Video External Timeline Scrubber, Metadata, Channel Logo, Mode Switcher & Transport Bar */}
               {isPlayerExpanded && (
-                <div className="px-3.5 lg:px-0 pt-3.5 space-y-3.5">
+                <div className="px-3.5 lg:px-0 pt-1.5 space-y-3.5">
+                  {/* Tactile YouTube-Style Timeline Scrubber (1:1 drag, tap-to-seek, Liquid Glass preview bubble) */}
+                  <YouTubeScrubberBar
+                    currentTime={playbackTime}
+                    duration={playbackDuration}
+                    previewTime={scrubPreviewTime}
+                    onSeekTo={(targetSec) => {
+                      setPlaybackTime(targetSec);
+                      playerRef.current?.seekTo(targetSec);
+                    }}
+                    onScrubStateChange={(scrubbing, previewSec) => {
+                      setIsScrubbing(scrubbing);
+                      setScrubPreviewTime(previewSec);
+                    }}
+                  />
+
                   <div>
                     <h1 className="font-display text-base sm:text-lg font-bold text-[#0B162C] dark:text-[#F2F7FF] leading-snug">
                       {activeVideo.title}
@@ -928,26 +1445,70 @@ export default function App() {
                     </p>
                   </div>
 
-                  {/* Channel Row + 3D Glass Transport Controls */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <ChannelAvatar
-                        channelName={activeVideo.channelName}
-                        avatarUrl={activeVideo.channelAvatar}
-                        size="lg"
-                        loading={Boolean(loadingAvatars[activeVideo.id])}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#0B162C] dark:text-[#F2F7FF] truncate">
-                          {activeVideo.channelName}
-                        </p>
-                        <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6] truncate">
-                          {activeVideo.channelHandle || 'Kênh YouTube chính thức'}
-                        </p>
-                      </div>
+                  {/* Channel Row + Subscribe + iOS 26 Liquid Glass Transport Controls */}
+                  <div className="liquid-glass-surface flex flex-col gap-3 p-3 rounded-2xl">
+                    <div className="flex items-center justify-between gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenChannel({
+                            name: activeVideo.channelName,
+                            handle: activeVideo.channelHandle,
+                            avatar: activeVideo.channelAvatar,
+                            bannerThumb: activeVideo.thumbnail,
+                          })
+                        }
+                        title={`Vào kênh ${activeVideo.channelName}`}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left group active:scale-[0.99] transition-transform"
+                      >
+                        <ChannelAvatar
+                          channelName={activeVideo.channelName}
+                          avatarUrl={activeVideo.channelAvatar}
+                          size="lg"
+                          loading={Boolean(loadingAvatars[activeVideo.id])}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-[#0B162C] dark:text-[#F2F7FF] truncate flex items-center gap-1 group-hover:text-[#145CF0] dark:group-hover:text-[#38D4FF] transition-colors">
+                            <span className="truncate">{activeVideo.channelName}</span>
+                            <ChevronRight className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                          </p>
+                          <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6] truncate">
+                            {activeVideo.channelHandle || 'Kênh YouTube chính thức'}
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleToggleSubscribe({
+                            name: activeVideo.channelName,
+                            handle: activeVideo.channelHandle,
+                            avatar: activeVideo.channelAvatar,
+                            bannerThumb: activeVideo.thumbnail,
+                          })
+                        }
+                        className={`min-h-[34px] px-3 rounded-full text-xs font-bold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all ${
+                          isChannelSubscribed(activeVideo.channelName)
+                            ? 'liquid-glass-orb text-[#0B162C] dark:text-white'
+                            : 'bg-gradient-to-br from-[#339BFF] via-[#1665F8] to-[#0A39D6] text-white border border-white/55 shadow-sm'
+                        }`}
+                      >
+                        {isChannelSubscribed(activeVideo.channelName) ? (
+                          <>
+                            <BellRing className="w-3.5 h-3.5 text-[#38D4FF]" />
+                            <span>Đã đăng ký</span>
+                          </>
+                        ) : (
+                          <>
+                            <Bell className="w-3.5 h-3.5" />
+                            <span>Đăng ký</span>
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center justify-center sm:justify-start gap-1.5">
                       <GlassIconButton size="sm" onClick={handlePlayPrev} aria-label="Video trước">
                         <SkipBack className="w-4 h-4" />
                       </GlassIconButton>
@@ -983,9 +1544,9 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Mode Switcher: Chế độ chuẩn | Chế độ đầy đủ + Quick Actions */}
+                  {/* Mode Switcher: Chế độ chuẩn | Chế độ đầy đủ + Quick Actions (Liquid Glass) */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="inline-flex p-1 rounded-xl bg-[#E3EEFD] dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60">
+                    <div className="liquid-glass-surface inline-flex p-1 rounded-full">
                       {[
                         { id: 'standard' as const, label: 'Chế độ chuẩn' },
                         { id: 'full' as const, label: 'Chế độ đầy đủ' },
@@ -994,10 +1555,10 @@ export default function App() {
                           key={m.id}
                           type="button"
                           onClick={() => setPlayerMode(m.id)}
-                          className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-all ${
+                          className={`min-h-[34px] px-3.5 rounded-full text-xs font-semibold transition-all ${
                             prefs.playerMode === m.id
-                              ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
-                              : 'text-[#465A7D] dark:text-[#9EB5D6]'
+                              ? 'liquid-glass-pill text-[#0B4FD6] dark:text-white font-bold'
+                              : 'text-[#465A7D] dark:text-white/75'
                           }`}
                         >
                           {m.label}
@@ -1005,36 +1566,45 @@ export default function App() {
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <HorizontalDragStrip className="flex items-center gap-1.5 py-0.5 w-full sm:w-auto sm:flex-1 min-w-0">
                       <button
                         type="button"
                         onClick={() => handleMutedChange(!prefs.userMuted)}
-                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                        className="liquid-glass-orb min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
                       >
                         {prefs.userMuted ? (
                           <VolumeX className="w-3.5 h-3.5 text-[#D92D4A]" />
                         ) : (
-                          <Volume2 className="w-3.5 h-3.5 text-[#145CF0] dark:text-[#3B95FF]" />
+                          <Volume2 className="w-3.5 h-3.5 text-[#145CF0] dark:text-[#38D4FF]" />
                         )}
                         <span>{prefs.userMuted ? 'Đã tắt loa' : `${prefs.volume}%`}</span>
                       </button>
 
                       <button
                         type="button"
-                        onClick={() => setQuickSettingsOpen(true)}
-                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                        onClick={handleShareActive}
+                        className="liquid-glass-orb min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
                       >
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#145CF0] dark:text-[#3B95FF]" />
+                        <Share2 className="w-3.5 h-3.5 text-[#145CF0] dark:text-[#38D4FF]" />
+                        <span>Chia sẻ</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setQuickSettingsOpen(true)}
+                        className="liquid-glass-orb min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#145CF0] dark:text-[#38D4FF]" />
                         <span>Chỉnh nhanh</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setEqOpen(true)}
-                        className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 ${
+                        className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all ${
                           eqSettings.enabled
-                            ? 'bg-[#1665F8] text-white border-[#339BFF]'
-                            : 'bg-white dark:bg-[#171C28] border-[#B3CFF5]/60 dark:border-[#2D3A54]'
+                            ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
+                            : 'liquid-glass-orb'
                         }`}
                       >
                         <Sliders className="w-3.5 h-3.5" />
@@ -1044,10 +1614,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setSleepTimerOpen(true)}
-                        className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 ${
+                        className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all ${
                           sleepTimerRemainingSeconds !== null
-                            ? 'bg-[#4F46E5] text-white border-[#8DA2FF]'
-                            : 'bg-white dark:bg-[#171C28] border-[#B3CFF5]/60 dark:border-[#2D3A54]'
+                            ? 'bg-gradient-to-br from-[#8DA2FF] to-[#4F46E5] text-white shadow-sm'
+                            : 'liquid-glass-orb'
                         }`}
                       >
                         <Clock className="w-3.5 h-3.5" />
@@ -1057,10 +1627,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleToggleSave(activeVideo.id)}
-                        className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 ${
+                        className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all ${
                           savedIds.includes(activeVideo.id)
-                            ? 'bg-[#1665F8] text-white border-[#339BFF]'
-                            : 'bg-white dark:bg-[#171C28] border-[#B3CFF5]/60 dark:border-[#2D3A54]'
+                            ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
+                            : 'liquid-glass-orb'
                         }`}
                       >
                         {savedIds.includes(activeVideo.id) ? (
@@ -1074,25 +1644,16 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setIsLooping((v) => !v)}
-                        className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 ${
+                        className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all ${
                           isLooping
-                            ? 'bg-[#1665F8] text-white border-[#339BFF]'
-                            : 'bg-white dark:bg-[#171C28] border-[#B3CFF5]/60 dark:border-[#2D3A54]'
+                            ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
+                            : 'liquid-glass-orb'
                         }`}
                       >
                         <Repeat className="w-3.5 h-3.5" />
                         <span>Lặp</span>
                       </button>
-
-                      <button
-                        type="button"
-                        onClick={handleShareActive}
-                        className="min-h-[36px] px-3 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-xs font-semibold flex items-center gap-1.5 shrink-0"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>Chia sẻ</span>
-                      </button>
-                    </div>
+                    </HorizontalDragStrip>
                   </div>
                 </div>
               )}
@@ -1101,7 +1662,7 @@ export default function App() {
             {/* Secondary Column: Tiếp theo | Bình luận */}
             {isPlayerExpanded && (
               <section className="px-3.5 lg:px-0 mt-4 lg:mt-0 space-y-3">
-                <div className="flex items-center justify-between gap-2 p-1.5 rounded-2xl bg-[#E3EEFD] dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60">
+                <div className="liquid-glass-surface flex items-center justify-between gap-2 p-1.5 rounded-full">
                   <div className="grid grid-cols-2 gap-1 flex-1">
                     {[
                       { id: 'upnext' as const, label: 'Tiếp theo' },
@@ -1114,10 +1675,10 @@ export default function App() {
                         key={t.id}
                         type="button"
                         onClick={() => setContentTab(t.id)}
-                        className={`min-h-[36px] rounded-xl text-xs font-semibold transition-all ${
+                        className={`min-h-[36px] rounded-full text-xs font-semibold transition-all ${
                           contentTab === t.id
-                            ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
-                            : 'text-[#465A7D] dark:text-[#9EB5D6]'
+                            ? 'liquid-glass-pill text-[#0B4FD6] dark:text-white font-bold'
+                            : 'text-[#465A7D] dark:text-white/75'
                         }`}
                       >
                         {t.label}
@@ -1128,7 +1689,7 @@ export default function App() {
 
                 {contentTab === 'upnext' ? (
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/60 dark:border-[#2D3A54]/60">
+                    <div className="liquid-glass-surface flex items-center justify-between px-3.5 py-2.5 rounded-2xl">
                       <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF]">
                         Tự phát video tiếp theo
                       </span>
@@ -1155,17 +1716,18 @@ export default function App() {
                           key={`next-${v.id}`}
                           type="button"
                           onClick={() => handleSelectVideo(v)}
-                          className="w-full flex items-start gap-2.5 p-2 rounded-2xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/50 dark:border-[#2D3A54]/50 hover:border-[#339BFF] text-left transition-colors"
+                          className="liquid-glass-surface w-full flex items-start gap-2.5 p-2 rounded-2xl hover:brightness-105 text-left transition-all"
                         >
                           <div className="relative w-32 aspect-video rounded-xl overflow-hidden bg-black shrink-0">
                             <img
                               src={v.thumbnail}
                               alt={v.title}
                               referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover scale-115"
+                              loading="lazy"
+                              className="w-full h-full object-cover"
                             />
                             {v.durationText && (
-                              <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-mono text-white">
+                              <span className="liquid-glass-hud absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono text-white">
                                 {v.durationText}
                               </span>
                             )}
@@ -1197,13 +1759,13 @@ export default function App() {
                         value={commentInput}
                         onChange={(e) => setCommentInput(e.target.value)}
                         placeholder="Viết bình luận của bạn..."
-                        className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-white dark:bg-[#10131B] border border-[#B3CFF5] dark:border-[#2D3A54] focus:border-[#339BFF] focus:outline-none text-xs text-[#0B162C] dark:text-white"
+                        className="liquid-glass-surface flex-1 min-h-[42px] px-3.5 rounded-full focus:ring-2 focus:ring-[#339BFF]/70 focus:outline-none text-xs text-[#0B162C] dark:text-white"
                       />
                       <button
                         type="submit"
                         disabled={!commentInput.trim()}
                         aria-label="Gửi bình luận"
-                        className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] disabled:opacity-45 text-white flex items-center justify-center shrink-0"
+                        className="w-10 h-10 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] disabled:opacity-45 text-white flex items-center justify-center shrink-0 shadow-md"
                       >
                         <Send className="w-4 h-4" />
                       </button>
@@ -1211,14 +1773,14 @@ export default function App() {
 
                     <div className="space-y-2.5">
                       {(activeVideo.comments || []).length === 0 ? (
-                        <p className="text-xs text-center text-[#465A7D] dark:text-[#9EB5D6] py-6">
+                        <p className="liquid-glass-surface rounded-2xl text-xs text-center text-[#465A7D] dark:text-[#9EB5D6] py-6 px-4">
                           Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ cảm nghĩ!
                         </p>
                       ) : (
                         (activeVideo.comments || []).map((c) => (
                           <div
                             key={c.id}
-                            className="p-3 rounded-2xl bg-white dark:bg-[#10131B] border border-[#B3CFF5]/50 dark:border-[#2D3A54]/50"
+                            className="liquid-glass-surface p-3 rounded-2xl"
                           >
                             <div className="flex items-center justify-between text-[11px] text-[#465A7D] dark:text-[#9EB5D6] mb-1">
                               <span className="font-bold text-[#0B162C] dark:text-[#F2F7FF]">
@@ -1245,7 +1807,7 @@ export default function App() {
 
           {/* Mobile One-Handed iOS Liquid Glass Bottom Player Dock */}
           {isPlayerExpanded && (
-            <div className="lg:hidden fixed bottom-3 left-3.5 right-3.5 z-30 flex justify-center pointer-events-none">
+            <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-3.5 right-3.5 z-30 flex justify-center pointer-events-none">
               <div className="pointer-events-auto liquid-glass w-full max-w-[430px] px-2 py-1.5 rounded-[30px] flex items-center justify-around gap-1">
                 {[
                   {
@@ -1318,10 +1880,11 @@ export default function App() {
             />
           )}
 
-          {/* Pure Focus Mode Overlay Chrome */}
+          {/* Landscape Fullscreen / Pure Focus Overlay Chrome */}
           {pureFocusMode && (
             <PureFocusChrome
               fitMode={prefs.fitMode}
+              isRotatedLandscape={shouldRotateLandscape}
               onToggleFit={() => toggleFitMode()}
               onExit={() => setPureFocusMode(false)}
             />
@@ -1382,6 +1945,14 @@ export default function App() {
         onSubmitLink={handleSubmitPasteLink}
       />
 
+      <ShareVideoSheet
+        open={shareOpen}
+        video={activeVideo}
+        currentTime={playbackTime}
+        onClose={() => setShareOpen(false)}
+        onToast={showToast}
+      />
+
       <SearchOverlay
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
@@ -1390,15 +1961,65 @@ export default function App() {
         onToggleSave={handleToggleSave}
       />
 
-      {/* Subtle Floating Toast */}
+      {/* Crystal-Clear YouTube iOS 26 Liquid Glass Toast (auto-rotates cleanly in landscape fullscreen!) */}
       {toastMessage && (
-        <div
-          role="status"
-          className="fixed top-[66px] left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-2xl bg-[#10131B]/92 dark:bg-[#172848]/95 text-white border border-[#339BFF]/45 text-xs font-semibold shadow-xl backdrop-blur-xl whitespace-nowrap max-w-[90vw] truncate"
-        >
-          {toastMessage}
-        </div>
+        shouldRotateLandscape ? (
+          <div className="pointer-events-none fixed inset-y-0 right-4 z-[70] flex items-center justify-center">
+            <div
+              role="status"
+              className="liquid-glass-hud px-4 py-2 rounded-full text-white text-xs font-semibold whitespace-nowrap max-w-[76dvh] truncate origin-center rotate-90 flex items-center gap-2"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-[#38D4FF] shrink-0" />
+              <span className="truncate">{toastMessage}</span>
+            </div>
+          </div>
+        ) : (
+          <div
+            role="status"
+            className="pointer-events-none liquid-glass-toast fixed top-[64px] left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap max-w-[90vw] flex items-center gap-2 animate-spring-pop"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[#339BFF] dark:bg-[#38D4FF] shrink-0" />
+            <span className="truncate">{toastMessage}</span>
+          </div>
+        )
       )}
+      <PrivacySecurityOverlays
+        blurOnAppSwitch={shieldPrefs.blurOnAppSwitch}
+        biometricLocked={biometricLocked}
+        onUnlockBiometric={() => {
+          setBiometricLocked(false);
+          showToast('Đã mở khóa NonePlay thành công');
+        }}
+        onEmergencyResetData={() => {
+          try {
+            [
+              SAVED_STORAGE_KEY,
+              HISTORY_STORAGE_KEY,
+              SUBSCRIBED_CHANNELS_KEY,
+              SHIELD_STORAGE_KEY,
+              EQ_STORAGE_KEY,
+              LOCK_ACTIVE_STORAGE_KEY,
+              PIN_HASH_STORAGE_KEY,
+              'noneplay_shortcut_dock_v2',
+              'noneplay_prefs_v1',
+              'noneplay_supporter_receipts_v1',
+              'noneplay_feedback_log_v1',
+            ].forEach((k) => window.localStorage.removeItem(k));
+          } catch {
+            // ignore
+          }
+          setSavedIds([]);
+          setHistoryIds([]);
+          setSubscribedChannels([]);
+          setShieldPrefs(DEFAULT_SHIELD_PREFS);
+          setEqSettings(DEFAULT_EQ);
+          setActiveVideo(null);
+          setActiveChannel(null);
+          setBiometricLocked(false);
+          setActiveNav('home');
+          showToast('Đã xóa toàn bộ dữ liệu cá nhân và đặt lại khóa NonePlay');
+        }}
+      />
     </div>
   );
 }

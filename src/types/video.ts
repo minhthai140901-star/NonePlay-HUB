@@ -2,8 +2,8 @@ export type FitMode = 'fit' | 'fill';
 export type PlayerMode = 'standard' | 'full';
 export type ContentTab = 'upnext' | 'comments';
 
-// Matches NonePlay Android MainTab: HOME, SUBSCRIPTIONS, WEB_YT, YOU
-export type MainNavTab = 'home' | 'subscriptions' | 'web' | 'you';
+// Matches NonePlay MainTab: HOME, SUBSCRIPTIONS, YOU
+export type MainNavTab = 'home' | 'subscriptions' | 'you';
 
 // Matches NonePlay Android VideoCategories.all
 export type FeedCategory =
@@ -73,6 +73,8 @@ export interface EqSettings {
   loudness: number; // 0..100
 }
 
+export type FeedAutoplayMode = 'always' | 'wifi' | 'off';
+
 export interface ShieldPreferences {
   adBlockerEnabled: boolean;
   cosmeticFilterEnabled: boolean;
@@ -84,4 +86,7 @@ export interface ShieldPreferences {
   darkMode: boolean;
   shortcutBubbleOpacityPercent: number;
   brightnessPercent: number;
+  biometricLockEnabled: boolean;
+  blurOnAppSwitch: boolean;
+  feedAutoplayMode: FeedAutoplayMode;
 }

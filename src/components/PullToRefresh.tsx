@@ -14,7 +14,7 @@ const MAX_PULL_DISTANCE = 112;
  * YouTube Mobile-style Pull-to-Refresh wrapper.
  * Activates only when scrolled to the very top (scrollY <= 2) and pulling downward.
  * Supports touch gestures on mobile AND vertical mouse-drag at the top in desktop previews,
- * while never interfering with horizontal carousels or normal scrolling.
+ * while preventing accidental video-card clicks when releasing a pull gesture.
  */
 export const PullToRefresh: React.FC<PullToRefreshProps> = ({
   onRefresh,
@@ -22,14 +22,17 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
   className = '',
 }) => {
   const [pullDistance, setPullDistance] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const startYRef = useRef<number | null>(null);
   const startXRef = useRef<number | null>(null);
+  const pointerTypeRef = useRef<'touch' | 'mouse'>('touch');
   const pullingRef = useRef(false);
   const lockedHorizontalRef = useRef(false);
   const pullDistanceRef = useRef(0);
   const refreshingRef = useRef(false);
+  const suppressNextClickUntilRef = useRef(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -64,10 +67,11 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
     }
   }, [onRefresh]);
 
-  const beginDrag = useCallback((clientX: number, clientY: number) => {
+  const beginDrag = useCallback((clientX: number, clientY: number, type: 'touch' | 'mouse') => {
     if (refreshingRef.current || !isAtTop()) return;
     startXRef.current = clientX;
     startYRef.current = clientY;
+    pointerTypeRef.current = type;
     pullingRef.current = false;
     lockedHorizontalRef.current = false;
   }, []);
@@ -78,14 +82,19 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
 
     const dy = clientY - startYRef.current;
     const dx = clientX - startXRef.current;
+    const activationThreshold = pointerTypeRef.current === 'mouse' ? 14 : 8;
 
     if (!pullingRef.current) {
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
         lockedHorizontalRef.current = true;
         return;
       }
-      if (dy > 8 && isAtTop()) {
+      if (dy > activationThreshold && isAtTop()) {
         pullingRef.current = true;
+        setIsDragging(true);
+        if (pointerTypeRef.current === 'mouse') {
+          window.getSelection()?.removeAllRanges();
+        }
       } else if (dy < -4) {
         startYRef.current = null;
         startXRef.current = null;
@@ -103,7 +112,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
 
     if (preventDefault) preventDefault();
 
-    // Smooth rubber-band damping curve (feels like iOS / YouTube Android swipe refresh)
+    // Smooth rubber-band damping curve (mirrors iOS / YouTube Android swipe refresh)
     const damped = Math.min(MAX_PULL_DISTANCE, Math.pow(dy, 0.86) * 0.92);
     pullDistanceRef.current = damped;
     setPullDistance(damped);
@@ -117,6 +126,11 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
 
     if (!pullingRef.current) return;
     pullingRef.current = false;
+    setIsDragging(false);
+
+    if (pullDistanceRef.current > 16) {
+      suppressNextClickUntilRef.current = Date.now() + 320;
+    }
 
     if (pullDistanceRef.current >= PULL_THRESHOLD) {
       void triggerRefresh();
@@ -133,7 +147,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
-      beginDrag(e.touches[0].clientX, e.touches[0].clientY);
+      beginDrag(e.touches[0].clientX, e.touches[0].clientY, 'touch');
     };
 
     const onTouchMove = (e: TouchEvent) => {
@@ -163,7 +177,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
     if (e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, [data-no-pull="true"]')) return;
-    beginDrag(e.clientX, e.clientY);
+    beginDrag(e.clientX, e.clientY, 'mouse');
   };
 
   useEffect(() => {
@@ -185,6 +199,13 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
     };
   }, [moveDrag, endDrag]);
 
+  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressNextClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   const progress = Math.min(1, pullDistance / PULL_THRESHOLD);
   const readyToRelease = pullDistance >= PULL_THRESHOLD;
   const showIndicator = pullDistance > 4 || refreshing;
@@ -194,32 +215,33 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
     <div
       ref={containerRef}
       onMouseDown={handleMouseDown}
+      onClickCapture={handleClickCapture}
       className={`relative overscroll-y-contain ${className}`}
     >
       {/* YouTube-style Floating Circular Pull-to-Refresh Spinner */}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed left-1/2 z-40 flex items-center justify-center transition-opacity duration-150"
+        className="pointer-events-none fixed left-1/2 z-40 flex items-center justify-center"
         style={{
           top: 'calc(env(safe-area-inset-top, 0px) + 56px)',
           opacity: showIndicator ? Math.min(1, progress * 1.35) : 0,
           transform: `translate(-50%, ${showIndicator ? indicatorY : -40}px) scale(${
             refreshing ? 1 : 0.72 + progress * 0.34
           })`,
-          transition: pullingRef.current
+          transition: isDragging
             ? 'none'
             : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
         }}
       >
         <div
-          className={`w-10 h-10 rounded-full flex items-center justify-center shadow-[0_6px_20px_rgba(0,0,0,0.28)] border backdrop-blur-xl transition-colors ${
+          className={`liquid-glass-bubble w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
             readyToRelease || refreshing
-              ? 'bg-white dark:bg-[#162033] border-[#339BFF]/65 text-[#1665F8] dark:text-[#4DA8FF]'
-              : 'bg-white/95 dark:bg-[#141A26]/95 border-[#B3CFF5]/55 dark:border-white/15 text-[#465A7D] dark:text-[#A9B7D0]'
+              ? 'text-[#1665F8] dark:text-[#4DA8FF]'
+              : 'text-[#465A7D] dark:text-white/85'
           }`}
         >
           <RefreshCw
-            className={`w-[19px] h-[19px] ${refreshing ? 'animate-spin' : ''}`}
+            className={`w-[19px] h-[19px] relative z-10 ${refreshing ? 'animate-spin' : ''}`}
             style={
               refreshing
                 ? undefined
@@ -235,7 +257,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
       <div
         style={{
           transform: pullDistance > 0 ? `translateY(${Math.round(pullDistance * 0.45)}px)` : undefined,
-          transition: pullingRef.current
+          transition: isDragging
             ? 'none'
             : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}

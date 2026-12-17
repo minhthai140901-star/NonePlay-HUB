@@ -19,6 +19,64 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'i9.ytimg.com',
 ]);
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+]);
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    h === 'localhost' ||
+    h === '::1' ||
+    h === '0.0.0.0' ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal') ||
+    h.startsWith('fc') ||
+    h.startsWith('fd') ||
+    h.startsWith('fe80:')
+  ) {
+    return true;
+  }
+  const ipv4Match = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  return false;
+}
+
+class SlidingWindowRateLimiter {
+  private buckets = new Map<string, { count: number; resetAt: number }>();
+  constructor(private maxRequests: number, private windowMs: number, private maxTrackedIps = 2000) {}
+
+  allow(ipKey: string): { ok: boolean; retryAfterSec: number } {
+    const now = Date.now();
+    const existing = this.buckets.get(ipKey);
+    if (!existing || now > existing.resetAt) {
+      if (this.buckets.size >= this.maxTrackedIps) {
+        const oldest = this.buckets.keys().next().value;
+        if (oldest !== undefined) this.buckets.delete(oldest);
+      }
+      this.buckets.set(ipKey, { count: 1, resetAt: now + this.windowMs });
+      return { ok: true, retryAfterSec: 0 };
+    }
+    if (existing.count >= this.maxRequests) {
+      return { ok: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+    }
+    existing.count += 1;
+    return { ok: true, retryAfterSec: 0 };
+  }
+}
+
 const ALLOWED_YT_HOSTS = new Set([
   'youtube.com',
   'www.youtube.com',
@@ -69,9 +127,33 @@ interface ResolvedVideo {
   description?: string;
 }
 
+interface ChannelExternalLink {
+  title: string;
+  url: string;
+  displayUrl: string;
+}
+
+interface ResolvedChannelProfile {
+  name: string;
+  handle: string;
+  channelId?: string;
+  avatar: string | null;
+  banner: string | null;
+  isVerified: boolean;
+  subscriberCountText: string;
+  videoCountText: string;
+  viewCountText: string;
+  joinedDateText: string;
+  country: string;
+  description: string;
+  canonicalUrl: string;
+  links: ChannelExternalLink[];
+}
+
 const videoCache = new BoundedCache<ResolvedVideo>(250, 1000 * 60 * 60);
 const avatarCache = new BoundedCache<string>(250, 1000 * 60 * 60 * 6);
 const searchCache = new BoundedCache<ResolvedVideo[]>(100, 1000 * 60 * 15);
+const channelProfileCache = new BoundedCache<ResolvedChannelProfile>(100, 1000 * 60 * 30);
 
 const BROWSER_HEADERS = {
   'User-Agent':
@@ -501,16 +583,63 @@ async function searchYouTube(query: string): Promise<ResolvedVideo[]> {
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
+  // Defensive browser security headers (iframe-compatible for preview environments)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), usb=(), payment=()'
+    );
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
+  // Per-IP sliding-window rate limiters to resist AI bot floods & upstream throttling
+  const apiRateLimiter = new SlidingWindowRateLimiter(90, 60_000);
+  const proxyRateLimiter = new SlidingWindowRateLimiter(200, 60_000);
+
+  const applyRateLimit =
+    (limiter: SlidingWindowRateLimiter) =>
+    (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+      const check = limiter.allow(clientIp);
+      if (!check.ok) {
+        res.setHeader('Retry-After', String(check.retryAfterSec));
+        res.status(429).json({
+          error: 'Bạn thao tác quá nhanh. Vui lòng thử lại sau vài giây.',
+        });
+        return;
+      }
+      next();
+    };
+
+  app.use('/api/youtube/avatar-proxy', applyRateLimit(proxyRateLimiter));
+  app.use('/api/youtube', (req, res, next) => {
+    if (req.path === '/avatar-proxy') {
+      next();
+      return;
+    }
+    applyRateLimit(apiRateLimiter)(req, res, next);
+  });
+
   app.get('/api/youtube/resolve', async (req, res) => {
     const rawInput =
-      typeof req.query.input === 'string'
-        ? req.query.input
-        : typeof req.query.v === 'string'
-          ? req.query.v
-          : '';
+      typeof req.query.url === 'string'
+        ? req.query.url
+        : typeof req.query.input === 'string'
+          ? req.query.input
+          : typeof req.query.v === 'string'
+            ? req.query.v
+            : '';
+    if (rawInput.length > 300) {
+      res.status(400).json({ error: 'Đường dẫn quá dài.' });
+      return;
+    }
     const videoId = extractVideoId(rawInput);
     if (!videoId) {
       res.status(400).json({ error: 'Liên kết hoặc mã video YouTube không hợp lệ.' });
@@ -519,7 +648,7 @@ async function startServer() {
 
     try {
       const video = await resolveVideoMetadata(videoId);
-      res.json({ video });
+      res.json({ video, ...video });
     } catch {
       res.status(502).json({ error: 'Không thể tải thông tin video từ YouTube.' });
     }
@@ -551,6 +680,10 @@ async function startServer() {
 
   app.get('/api/youtube/avatar-proxy', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    if (rawUrl.length > 600) {
+      res.status(400).send('Invalid image URL');
+      return;
+    }
     const safeUrl = isAllowedImageUrl(rawUrl);
     if (!safeUrl) {
       res.status(400).send('Invalid image host');
@@ -561,8 +694,9 @@ async function startServer() {
       const upstream = await fetch(safeUrl.toString(), {
         headers: {
           'User-Agent': BROWSER_HEADERS['User-Agent'],
-          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+          Accept: 'image/avif,image/webp,image/apng,image/jpeg,image/png,*/*;q=0.5',
         },
+        redirect: 'error',
         signal: AbortSignal.timeout(6000),
       });
 
@@ -571,9 +705,9 @@ async function startServer() {
         return;
       }
 
-      const contentType = upstream.headers.get('content-type') || '';
-      if (!contentType.startsWith('image/')) {
-        res.status(415).send('Unsupported media type');
+      const rawContentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!ALLOWED_IMAGE_MIME_TYPES.has(rawContentType)) {
+        res.status(415).send('Unsupported image format');
         return;
       }
 
@@ -583,7 +717,9 @@ async function startServer() {
         return;
       }
 
-      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Type', rawContentType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.send(Buffer.from(arrayBuf));
     } catch {
@@ -650,6 +786,262 @@ async function startServer() {
     } catch {
       res.json({ suggestions: [] });
     }
+  });
+
+  function findFirstNestedKey(root: unknown, targetKey: string, maxDepth = 16): any {
+    if (!root || typeof root !== 'object' || maxDepth <= 0) return null;
+    if (Object.prototype.hasOwnProperty.call(root, targetKey)) {
+      return (root as Record<string, unknown>)[targetKey];
+    }
+    if (Array.isArray(root)) {
+      for (const item of root) {
+        const found = findFirstNestedKey(item, targetKey, maxDepth - 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    for (const val of Object.values(root as Record<string, unknown>)) {
+      if (val && typeof val === 'object') {
+        const found = findFirstNestedKey(val, targetKey, maxDepth - 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function extractSafeExternalUrl(raw: string | undefined | null): string | null {
+    if (!raw || typeof raw !== 'string' || raw.length > 500) return null;
+    try {
+      const trimmed = raw.trim();
+      const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+      let parsed = new URL(withProto);
+      // Unwrap YouTube redirect links safely
+      if (
+        (parsed.hostname === 'www.youtube.com' || parsed.hostname === 'youtube.com') &&
+        parsed.pathname === '/redirect'
+      ) {
+        const q = parsed.searchParams.get('q');
+        if (!q) return null;
+        parsed = new URL(q);
+      }
+      if (parsed.protocol !== 'https:') return null;
+      if (parsed.username || parsed.password) return null;
+      if (isPrivateOrLocalHostname(parsed.hostname)) return null;
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchChannelProfile(params: {
+    handle?: string;
+    channelId?: string;
+    name?: string;
+  }): Promise<ResolvedChannelProfile | null> {
+    let handle = params.handle?.trim() || '';
+    let channelId = params.channelId?.trim() || '';
+    const fallbackName = params.name?.trim() || '';
+
+    const cacheKey = `${handle.toLowerCase()}|${channelId}|${fallbackName.toLowerCase()}`;
+    const cached = channelProfileCache.get(cacheKey);
+    if (cached) return cached;
+
+    // Discover real handle/channelId via YouTube search if not valid yet
+    if (!CHANNEL_HANDLE_REGEX.test(handle) && !CHANNEL_ID_REGEX.test(channelId) && fallbackName) {
+      const found = await searchYouTube(fallbackName);
+      const normName = fallbackName.toLowerCase();
+      const match =
+        found.find((v) => v.channelName.toLowerCase() === normName) ||
+        found.find((v) => v.channelName.toLowerCase().includes(normName)) ||
+        found[0];
+      if (match?.channelHandle && CHANNEL_HANDLE_REGEX.test(match.channelHandle)) {
+        handle = match.channelHandle;
+      }
+      if (match?.channelId && CHANNEL_ID_REGEX.test(match.channelId)) {
+        channelId = match.channelId;
+      }
+    }
+
+    let baseUrl: string | null = null;
+    if (CHANNEL_HANDLE_REGEX.test(handle)) {
+      baseUrl = `https://www.youtube.com/${encodeURIComponent(handle)}`;
+    } else if (CHANNEL_ID_REGEX.test(channelId)) {
+      baseUrl = `https://www.youtube.com/channel/${encodeURIComponent(channelId)}`;
+    }
+    if (!baseUrl) return null;
+
+    try {
+      const resp = await fetch(`${baseUrl}/about`, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(7500),
+      });
+      if (!resp.ok) return null;
+      const html = await resp.text();
+      const initialData: any =
+        extractBalancedJson(html, 'var ytInitialData =') ||
+        extractBalancedJson(html, 'window["ytInitialData"] =');
+      if (!initialData) return null;
+
+      const meta = initialData?.metadata?.channelMetadataRenderer || {};
+      const headerVM = initialData?.header?.pageHeaderRenderer?.content?.pageHeaderViewModel || {};
+      const classicHeader = initialData?.header?.c4TabbedHeaderRenderer || {};
+      const aboutVM = findFirstNestedKey(initialData, 'aboutChannelViewModel') || {};
+      const classicAbout = findFirstNestedKey(initialData, 'channelAboutFullMetadataRenderer') || {};
+
+      // Extract Banner
+      const bannerSources: any[] =
+        headerVM?.banner?.imageBannerViewModel?.image?.sources ||
+        classicHeader?.banner?.thumbnails ||
+        classicHeader?.mobileBanner?.thumbnails ||
+        [];
+      const rawBanner =
+        bannerSources.length > 0 ? bannerSources[bannerSources.length - 1]?.url : null;
+      const banner = normalizeImageUrl(rawBanner);
+
+      // Extract Avatar
+      const avatarSources: any[] =
+        headerVM?.image?.decoratedAvatarViewModel?.avatar?.avatarViewModel?.image?.sources ||
+        meta?.avatar?.thumbnails ||
+        classicHeader?.avatar?.thumbnails ||
+        [];
+      const rawAvatar =
+        avatarSources.length > 0 ? avatarSources[avatarSources.length - 1]?.url : null;
+      const avatar = normalizeImageUrl(rawAvatar);
+
+      // Extract Handle, Subscribers, Video count from modern metadataRows
+      let parsedHandle = handle;
+      let subscriberCountText =
+        aboutVM?.subscriberCountText ||
+        extractText(classicHeader?.subscriberCountText) ||
+        extractText(classicAbout?.subscriberCountText) ||
+        '';
+      let videoCountText =
+        aboutVM?.videoCountText ||
+        extractText(classicHeader?.videosCountText) ||
+        '';
+
+      const metadataRows: any[] = headerVM?.metadata?.contentMetadataViewModel?.metadataRows || [];
+      for (const row of metadataRows) {
+        const parts: any[] = Array.isArray(row?.metadataParts) ? row.metadataParts : [];
+        for (const part of parts) {
+          const text: string = part?.text?.content || '';
+          if (!text) continue;
+          if (text.startsWith('@') && CHANNEL_HANDLE_REGEX.test(text)) {
+            parsedHandle = text;
+          } else if (
+            !subscriberCountText &&
+            (/người đăng ký/i.test(text) || /subscriber/i.test(text))
+          ) {
+            subscriberCountText = text;
+          } else if (!videoCountText && /video/i.test(text)) {
+            videoCountText = text;
+          }
+        }
+      }
+
+      const name =
+        headerVM?.title?.dynamicTextViewModel?.text?.content ||
+        meta?.title ||
+        classicHeader?.title ||
+        fallbackName ||
+        parsedHandle;
+
+      const description =
+        aboutVM?.description ||
+        meta?.description ||
+        extractText(classicAbout?.description) ||
+        headerVM?.description?.descriptionPreviewViewModel?.description?.content ||
+        '';
+
+      const viewCountText =
+        aboutVM?.viewCountText || extractText(classicAbout?.viewCountText) || '';
+
+      const joinedDateText =
+        aboutVM?.joinedDateText?.content ||
+        extractText(classicAbout?.joinedDateText) ||
+        '';
+
+      const country =
+        aboutVM?.country || extractText(classicAbout?.country) || '';
+
+      const canonicalUrl =
+        aboutVM?.canonicalChannelUrl ||
+        meta?.vanityChannelUrl ||
+        meta?.channelUrl ||
+        baseUrl;
+
+      // Extract Creator Links safely
+      const links: ChannelExternalLink[] = [];
+      const rawLinks: any[] = Array.isArray(aboutVM?.links) ? aboutVM.links : [];
+      for (const entry of rawLinks) {
+        const vm = entry?.channelExternalLinkViewModel;
+        if (!vm) continue;
+        const title = vm?.title?.content || '';
+        const displayUrl = vm?.link?.content || '';
+        const cmdUrl =
+          vm?.link?.commandRuns?.[0]?.onTap?.innertubeCommand?.urlEndpoint?.url ||
+          displayUrl;
+        const safeUrl = extractSafeExternalUrl(cmdUrl) || extractSafeExternalUrl(displayUrl);
+        if (safeUrl) {
+          links.push({
+            title: title || displayUrl,
+            url: safeUrl,
+            displayUrl: displayUrl || safeUrl.replace(/^https?:\/\//i, ''),
+          });
+        }
+      }
+
+      const isVerified = Boolean(
+        headerVM?.title?.dynamicTextViewModel?.text?.attachmentRuns?.length ||
+          classicHeader?.badges?.length ||
+          subscriberCountText
+      );
+
+      const profile: ResolvedChannelProfile = {
+        name,
+        handle: parsedHandle || handle || `@${name.replace(/\s+/g, '')}`,
+        channelId: meta?.externalId || channelId || undefined,
+        avatar,
+        banner,
+        isVerified,
+        subscriberCountText,
+        videoCountText,
+        viewCountText,
+        joinedDateText,
+        country,
+        description,
+        canonicalUrl,
+        links: links.slice(0, 8),
+      };
+
+      channelProfileCache.set(cacheKey, profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }
+
+  app.get('/api/youtube/channel', async (req, res) => {
+    const handle = typeof req.query.handle === 'string' ? req.query.handle.trim() : '';
+    const channelId = typeof req.query.channelId === 'string' ? req.query.channelId.trim() : '';
+    const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+
+    if (
+      (!handle && !channelId && !name) ||
+      handle.length > 80 ||
+      channelId.length > 40 ||
+      name.length > 100
+    ) {
+      res.status(400).json({ error: 'Thông tin kênh cần tra cứu không hợp lệ.' });
+      return;
+    }
+
+    const profile = await fetchChannelProfile({ handle, channelId, name });
+    if (!profile) {
+      res.status(404).json({ error: 'Không tìm thấy thông tin chi tiết kênh.' });
+      return;
+    }
+    res.json(profile);
   });
 
   if (process.env.NODE_ENV !== 'production') {

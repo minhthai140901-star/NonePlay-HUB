@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Sliders,
@@ -11,8 +11,14 @@ import {
   Minimize2,
   Maximize,
   Monitor,
+  Share2,
+  Copy,
+  Check,
+  Clock,
+  Send,
 } from 'lucide-react';
-import type { EqSettings, FitMode } from '../types/video';
+import type { EqSettings, FitMode, VideoItem } from '../types/video';
+import { formatVideoTimestamp } from './YouTubeScrubberBar';
 
 const EQ_PRESETS: { id: EqSettings['preset']; label: string; bands: [number, number, number, number, number]; bass: number }[] = [
   { id: 'flat', label: 'Cân bằng', bands: [0, 0, 0, 0, 0], bass: 15 },
@@ -38,6 +44,15 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
   onChange,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -49,14 +64,14 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#FAFDFF] dark:bg-[#10131B] border-t md:border border-[#B3CFF5] dark:border-[#2D3A54] rounded-t-3xl md:rounded-3xl p-5 pb-7 shadow-2xl max-h-[88vh] overflow-y-auto"
+        className="liquid-glass-sheet w-full max-w-lg rounded-t-3xl md:rounded-3xl p-5 pb-7 max-h-[88vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 rounded-full bg-slate-400/50 mx-auto mb-4 md:hidden" />
+        <div className="w-10 h-1.5 rounded-full bg-white/40 mx-auto mb-4 md:hidden" />
 
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center shadow-md">
               <Sliders className="w-5 h-5" />
             </div>
             <div>
@@ -72,14 +87,14 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Đóng chỉnh âm thanh"
-            className="w-10 h-10 rounded-xl bg-[#E3EEFD] dark:bg-[#171C28] text-[#0B162C] dark:text-white flex items-center justify-center"
+            className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-95 transition-transform"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Enable Switch */}
-        <div className="flex items-center justify-between p-3.5 rounded-2xl bg-[#E3EEFD]/70 dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] mb-4">
+        <div className="liquid-glass-surface flex items-center justify-between p-3.5 rounded-2xl mb-4">
           <span className="text-sm font-semibold text-[#0B162C] dark:text-[#F2F7FF]">
             Bật chỉnh âm thanh
           </span>
@@ -89,7 +104,7 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
             aria-checked={eq.enabled}
             onClick={() => onChange({ ...eq, enabled: !eq.enabled })}
             className={`relative w-12 h-7 rounded-full transition-colors ${
-              eq.enabled ? 'bg-[#1665F8]' : 'bg-slate-400/40 dark:bg-[#202738]'
+              eq.enabled ? 'bg-[#1665F8]' : 'bg-slate-400/40 dark:bg-white/15'
             }`}
           >
             <span
@@ -111,10 +126,10 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
                 onClick={() =>
                   onChange({ ...eq, enabled: true, preset: p.id, bands: p.bands, bassBoost: p.bass })
                 }
-                className={`min-h-[40px] px-2 rounded-xl text-xs font-semibold border transition-all ${
+                className={`min-h-[40px] px-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
                   active
-                    ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white border-white/50'
-                    : 'bg-white dark:bg-[#171C28] text-[#0B162C] dark:text-[#9EB5D6] border-[#B3CFF5]/60 dark:border-[#2D3A54]'
+                    ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-md border border-white/40'
+                    : 'liquid-glass-orb text-[#0B162C] dark:text-[#DCEBFF]'
                 }`}
               >
                 {p.label}
@@ -124,7 +139,7 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
         </div>
 
         {/* 5 Bands */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] space-y-3 mb-4">
+        <div className="liquid-glass-surface p-4 rounded-2xl space-y-3 mb-4">
           {eq.bands.map((val, idx) => (
             <div key={BAND_LABELS[idx]} className="flex items-center gap-3">
               <span className="w-20 text-xs font-medium text-[#465A7D] dark:text-[#9EB5D6] shrink-0">
@@ -167,7 +182,7 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
                 loudness: 0,
               })
             }
-            className="min-h-[42px] px-4 rounded-xl bg-[#E3EEFD] dark:bg-[#171C28] text-xs font-semibold text-[#0B162C] dark:text-[#D6EAFF] flex items-center gap-1.5"
+            className="liquid-glass-orb min-h-[42px] px-4 rounded-xl text-xs font-semibold text-[#0B162C] dark:text-[#D6EAFF] flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Mặc định</span>
@@ -200,6 +215,15 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
   onAddFiveMinutes,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const presets = [10, 15, 30, 45, 60, 90];
@@ -213,14 +237,14 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-[#FAFDFF] dark:bg-[#10131B] border-t md:border border-[#B3CFF5] dark:border-[#2D3A54] rounded-t-3xl md:rounded-3xl p-5 pb-7 shadow-2xl"
+        className="liquid-glass-sheet w-full max-w-md rounded-t-3xl md:rounded-3xl p-5 pb-7"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 rounded-full bg-slate-400/50 mx-auto mb-4 md:hidden" />
+        <div className="w-10 h-1.5 rounded-full bg-white/40 mx-auto mb-4 md:hidden" />
 
         <div className="flex items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8DA2FF] to-[#4F46E5] text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8DA2FF] to-[#4F46E5] text-white flex items-center justify-center shadow-md">
               <Moon className="w-5 h-5" />
             </div>
             <div>
@@ -236,16 +260,16 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Đóng hẹn giờ"
-            className="w-10 h-10 rounded-xl bg-[#E3EEFD] dark:bg-[#171C28] text-[#0B162C] dark:text-white flex items-center justify-center"
+            className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-95 transition-transform"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {remainingSeconds !== null && (
-          <div className="mb-4 p-3.5 rounded-2xl bg-[#E4E4FF] dark:bg-[#1D2554] flex items-center justify-between gap-2">
+          <div className="liquid-glass-surface mb-4 p-3.5 rounded-2xl flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs text-[#282099] dark:text-[#DDE3FF]">Đang đếm ngược</p>
+              <p className="text-xs text-[#3730A3] dark:text-[#C7D2FE]">Đang đếm ngược</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-[#282099] dark:text-white">
                 {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:
                 {String(remainingSeconds % 60).padStart(2, '0')}
@@ -255,7 +279,7 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
               <button
                 type="button"
                 onClick={onAddFiveMinutes}
-                className="min-h-[38px] px-3 rounded-xl bg-white/80 dark:bg-[#2C3775] text-xs font-semibold text-[#282099] dark:text-white flex items-center gap-1"
+                className="liquid-glass-orb min-h-[38px] px-3 rounded-xl text-xs font-semibold text-[#282099] dark:text-white flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>5 phút</span>
@@ -266,7 +290,7 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
                   onSelectMinutes(null);
                   onClose();
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#FFE4E8] dark:bg-[#4A1522] text-xs font-semibold text-[#7D0D25] dark:text-[#FF6B7A]"
+                className="min-h-[38px] px-3 rounded-xl bg-[#FFE4E8]/80 dark:bg-[#4A1522]/75 backdrop-blur-md border border-[#FF6B7A]/35 text-xs font-semibold text-[#7D0D25] dark:text-[#FF8592]"
               >
                 Hủy
               </button>
@@ -283,7 +307,7 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
                 onSelectMinutes(min);
                 onClose();
               }}
-              className="min-h-[46px] rounded-2xl bg-[#E3EEFD] dark:bg-[#171C28] hover:bg-[#1665F8] hover:text-white border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-sm font-semibold text-[#0B162C] dark:text-[#F2F7FF] transition-colors"
+              className="liquid-glass-orb min-h-[46px] rounded-2xl hover:brightness-110 text-sm font-semibold text-[#0B162C] dark:text-[#F2F7FF] transition-all active:scale-95"
             >
               {min} phút
             </button>
@@ -308,6 +332,21 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    const id = window.setTimeout(() => inputRef.current?.focus(), 60);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -347,7 +386,7 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl p-5 bg-[#FAFDFF] dark:bg-[#10131B] border border-[#B3CFF5] dark:border-[#2D3A54] shadow-2xl"
+        className="liquid-glass-sheet w-full max-w-md rounded-3xl p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex flex-col items-center text-center mb-4">
@@ -361,6 +400,7 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <input
+            ref={inputRef}
             type="text"
             value={text}
             onChange={(e) => {
@@ -368,7 +408,7 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
               if (error) setError(null);
             }}
             placeholder="Dán đường dẫn video YouTube vào đây"
-            className="w-full min-h-[46px] px-3.5 rounded-2xl bg-white dark:bg-[#090B10] border border-[#B3CFF5] dark:border-[#2D3A54] focus:border-[#3B95FF] focus:outline-none text-sm text-[#0B162C] dark:text-white placeholder:text-[#6980A6]"
+            className="liquid-glass-surface w-full min-h-[46px] px-3.5 rounded-2xl focus:ring-2 focus:ring-[#3B95FF]/70 focus:outline-none text-sm text-[#0B162C] dark:text-white placeholder:text-[#6980A6]"
           />
 
           {error && <p className="text-xs text-[#D92D4A] dark:text-[#FF6B7A]">{error}</p>}
@@ -376,7 +416,7 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
           <button
             type="button"
             onClick={handleClipboard}
-            className="w-full min-h-[42px] rounded-xl border border-[#B3CFF5] dark:border-[#2D3A54] text-xs font-semibold text-[#145CF0] dark:text-[#3B95FF] flex items-center justify-center gap-1.5 hover:bg-[#E3EEFD]/50 dark:hover:bg-[#171C28]"
+            className="liquid-glass-orb w-full min-h-[42px] rounded-xl text-xs font-semibold text-[#145CF0] dark:text-[#38D4FF] flex items-center justify-center gap-1.5 hover:brightness-110 active:scale-[0.99] transition-all"
           >
             <ClipboardPaste className="w-4 h-4" />
             <span>Dán từ bộ nhớ tạm</span>
@@ -386,14 +426,14 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[42px] px-4 rounded-xl text-xs font-semibold text-[#465A7D] dark:text-[#9EB5D6]"
+              className="liquid-glass-orb min-h-[42px] px-4 rounded-xl text-xs font-semibold text-[#465A7D] dark:text-[#D6EAFF]"
             >
               Đóng
             </button>
             <button
               type="submit"
               disabled={submitting || !text.trim()}
-              className="min-h-[42px] px-5 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] disabled:opacity-45 text-xs font-semibold text-white flex items-center gap-1.5"
+              className="min-h-[42px] px-5 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] disabled:opacity-45 text-xs font-semibold text-white flex items-center gap-1.5 shadow-md"
             >
               <Play className="w-4 h-4 fill-white" />
               <span>{submitting ? 'Đang mở...' : 'Phát ngay'}</span>
@@ -407,33 +447,270 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
 
 interface PureFocusChromeProps {
   fitMode: FitMode;
+  isRotatedLandscape?: boolean;
   onToggleFit: () => void;
   onExit: () => void;
 }
 
 export const PureFocusChrome: React.FC<PureFocusChromeProps> = ({
   fitMode,
+  isRotatedLandscape = false,
   onToggleFit,
   onExit,
 }) => {
   return (
-    <div className="fixed bottom-5 right-5 z-[60] flex items-center gap-2">
-      <button
-        type="button"
-        onClick={onToggleFit}
-        className="min-h-[42px] px-3.5 rounded-2xl bg-black/70 backdrop-blur-xl border border-white/25 text-xs font-semibold text-white flex items-center gap-1.5 hover:bg-black/85 active:scale-95 transition-all"
+    <div
+      className={
+        isRotatedLandscape
+          ? 'fixed top-[max(14px,env(safe-area-inset-top))] left-[max(14px,env(safe-area-inset-left))] z-[60] origin-top-left'
+          : 'fixed bottom-[max(16px,env(safe-area-inset-bottom))] right-[max(16px,env(safe-area-inset-right))] z-[60]'
+      }
+      style={
+        isRotatedLandscape
+          ? {
+              transform: 'translateX(44px) rotate(90deg)',
+            }
+          : undefined
+      }
+    >
+      <div className="liquid-glass-hud rounded-full p-1 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={onToggleFit}
+          className="min-h-[36px] px-3.5 rounded-full text-xs font-semibold text-white/95 flex items-center gap-1.5 hover:bg-white/15 active:scale-95 transition-all whitespace-nowrap"
+        >
+          {fitMode === 'fill' ? <Monitor className="w-4 h-4 text-[#38D4FF]" /> : <Maximize className="w-4 h-4 text-[#38D4FF]" />}
+          <span>{fitMode === 'fill' ? 'Khít 16:9' : 'Phủ kín'}</span>
+        </button>
+        <div className="w-px h-5 bg-white/20" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={onExit}
+          className="min-h-[36px] px-3.5 rounded-full bg-white/16 hover:bg-white/24 text-xs font-bold text-white flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+        >
+          <Minimize2 className="w-4 h-4 text-[#38D4FF]" />
+          <span>Thu nhỏ dọc</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface ShareVideoSheetProps {
+  open: boolean;
+  video: VideoItem | null;
+  currentTime: number;
+  onClose: () => void;
+  onToast: (message: string) => void;
+}
+
+export const ShareVideoSheet: React.FC<ShareVideoSheetProps> = ({
+  open,
+  video,
+  currentTime,
+  onClose,
+  onToast,
+}) => {
+  const [includeTimestamp, setIncludeTimestamp] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setCopied(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open || !video) return null;
+
+  const startSec = Math.max(0, Math.floor(currentTime));
+  const shareUrl =
+    includeTimestamp && startSec > 0
+      ? `https://youtu.be/${video.id}?t=${startSec}`
+      : `https://youtu.be/${video.id}`;
+
+  const handleCopy = async () => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      ok = true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      onToast('Đã sao chép đường dẫn video');
+      window.setTimeout(() => setCopied(false), 1800);
+    } else {
+      onToast('Hãy chạm giữ đường dẫn để sao chép');
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (typeof navigator !== 'undefined' && 'share' in navigator) {
+      try {
+        await navigator.share({
+          title: video.title,
+          text: `${video.title} — ${video.channelName}`,
+          url: shareUrl,
+        });
+        onClose();
+        return;
+      } catch {
+        // user dismissed or unsupported in iframe -> fallback to copy
+      }
+    }
+    await handleCopy();
+  };
+
+  const encodedUrl = encodeURIComponent(shareUrl);
+  const encodedTitle = encodeURIComponent(video.title);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/65 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chia sẻ video"
+      onClick={onClose}
+    >
+      <div
+        className="liquid-glass-sheet w-full max-w-md rounded-t-3xl md:rounded-3xl p-5 pb-7 space-y-4"
+        onClick={(e) => e.stopPropagation()}
       >
-        {fitMode === 'fill' ? <Monitor className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
-        <span>{fitMode === 'fill' ? 'Khít khung 16:9' : 'Phủ kín màn hình'}</span>
-      </button>
-      <button
-        type="button"
-        onClick={onExit}
-        className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] border border-white/50 text-xs font-bold text-white flex items-center gap-1.5 shadow-xl active:scale-95 transition-all"
-      >
-        <Minimize2 className="w-4 h-4" />
-        <span>Thoát tập trung</span>
-      </button>
+        <div className="w-10 h-1.5 rounded-full bg-white/40 mx-auto md:hidden" />
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center shadow-md">
+              <Share2 className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-[#0B162C] dark:text-[#F2F7FF]">
+                Chia sẻ video
+              </h2>
+              <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6]">
+                Sao chép liên kết hoặc gửi nhanh cho bạn bè
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng chia sẻ"
+            className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-95 transition-transform"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Video Preview Card */}
+        <div className="liquid-glass-surface p-2.5 rounded-2xl flex items-center gap-3">
+          <img
+            src={video.thumbnail}
+            alt={video.title}
+            referrerPolicy="no-referrer"
+            className="w-24 aspect-video rounded-xl object-cover bg-black shrink-0"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-[#0B162C] dark:text-[#F2F7FF] line-clamp-2 leading-snug">
+              {video.title}
+            </p>
+            <p className="text-[11px] text-[#465A7D] dark:text-[#9EB5D6] truncate mt-1">
+              {video.channelName}
+            </p>
+          </div>
+        </div>
+
+        {/* Share URL + One-Tap Copy */}
+        <div className="liquid-glass-surface p-1.5 pl-3.5 rounded-full flex items-center gap-2">
+          <input
+            type="text"
+            readOnly
+            value={shareUrl}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-label="Đường dẫn chia sẻ video"
+            className="flex-1 min-w-0 bg-transparent text-xs font-mono text-[#0B162C] dark:text-[#DCEBFF] focus:outline-none truncate"
+          />
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="min-h-[38px] px-4 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-sm active:scale-95 transition-transform"
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Đã chép' : 'Sao chép'}</span>
+          </button>
+        </div>
+
+        {/* Start at current timestamp toggle (exact YouTube Share feature) */}
+        {startSec > 0 && (
+          <label className="liquid-glass-surface px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 cursor-pointer">
+            <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#38D4FF]" />
+              <span>Bắt đầu tại {formatVideoTimestamp(startSec)}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={includeTimestamp}
+              onChange={(e) => setIncludeTimestamp(e.target.checked)}
+              className="w-4 h-4 accent-[#1665F8] rounded cursor-pointer"
+            />
+          </label>
+        )}
+
+        {/* Quick Share Apps */}
+        <div className="grid grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={handleNativeShare}
+            className="liquid-glass-orb py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[#0B162C] dark:text-[#F2F7FF] active:scale-95 transition-transform"
+          >
+            <Share2 className="w-4 h-4 text-[#38D4FF]" />
+            <span className="text-[11px] font-semibold">Thiết bị</span>
+          </button>
+          <a
+            href={`https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="liquid-glass-orb py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[#0B162C] dark:text-[#F2F7FF] active:scale-95 transition-transform"
+          >
+            <span className="text-xs font-black text-[#1877F2]">f</span>
+            <span className="text-[11px] font-semibold">Facebook</span>
+          </a>
+          <a
+            href={`https://t.me/share/url?url=${encodedUrl}&text=${encodedTitle}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="liquid-glass-orb py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[#0B162C] dark:text-[#F2F7FF] active:scale-95 transition-transform"
+          >
+            <Send className="w-4 h-4 text-[#26A5E4]" />
+            <span className="text-[11px] font-semibold">Telegram</span>
+          </a>
+          <a
+            href={`https://twitter.com/intent/tweet?url=${encodedUrl}&text=${encodedTitle}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="liquid-glass-orb py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[#0B162C] dark:text-[#F2F7FF] active:scale-95 transition-transform"
+          >
+            <span className="text-xs font-black">X</span>
+            <span className="text-[11px] font-semibold">X / Tweet</span>
+          </a>
+        </div>
+      </div>
     </div>
   );
 };

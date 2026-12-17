@@ -13,23 +13,31 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { FitMode, VideoItem } from '../types/video';
+import { formatVideoTimestamp } from './YouTubeScrubberBar';
 
 interface InteractivePlayerSheetProps {
   video: VideoItem;
   fitMode: FitMode;
   miniCollapsed: boolean;
+  isFullscreenMode?: boolean;
+  isRotatedLandscape?: boolean;
   hideCollapsedBanner?: boolean;
   isPlaying: boolean;
+  currentTime?: number;
+  duration?: number;
   brightnessPercent?: number;
   volumePercent?: number;
   onMiniCollapsedChange: (collapsed: boolean) => void;
   onFitModeChange: (mode: FitMode) => void;
   onTogglePlayPause: () => void;
   onSeekBy?: (seconds: number) => void;
+  onSeekTo?: (seconds: number) => void;
+  onScrubPreviewChange?: (previewSec: number | null) => void;
   onHoldSpeedChange?: (active: boolean) => void;
   onBrightnessChange?: (val: number) => void;
   onVolumeChange?: (val: number) => void;
   onEnterPureFocus?: () => void;
+  onExitPureFocus?: () => void;
   onNext: () => void;
   onClose?: () => void;
   onGestureToast: (message: string) => void;
@@ -84,18 +92,25 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
   video,
   fitMode,
   miniCollapsed,
+  isFullscreenMode = false,
+  isRotatedLandscape = false,
   hideCollapsedBanner = false,
   isPlaying,
+  currentTime = 0,
+  duration = 0,
   brightnessPercent = 100,
   volumePercent = 100,
   onMiniCollapsedChange,
   onFitModeChange,
   onTogglePlayPause,
   onSeekBy,
+  onSeekTo,
+  onScrubPreviewChange,
   onHoldSpeedChange,
   onBrightnessChange,
   onVolumeChange,
   onEnterPureFocus,
+  onExitPureFocus,
   onNext,
   onClose,
   onGestureToast,
@@ -109,6 +124,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
 
   // iOS YouTube Interactive Gesture HUD States
   const [scrubSeconds, setScrubSeconds] = useState(0);
+  const [scrubTargetTime, setScrubTargetTime] = useState<number | null>(null);
   const [hold2xActive, setHold2xActive] = useState(false);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<{
     side: 'left' | 'right';
@@ -118,6 +134,35 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
   const [centerFlash, setCenterFlash] = useState<{ type: 'play' | 'pause'; key: number } | null>(
     null
   );
+
+  // Authentic YouTube Mobile Floating Miniplayer (PiP-style, 4-corner magnetic docking + live viewport tracking)
+  const [miniCorner, setMiniCorner] = useState<'br' | 'bl' | 'tr' | 'tl'>('br');
+  const [miniDragOffset, setMiniDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [miniViewport, setMiniViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 390,
+    h: typeof window !== 'undefined' ? window.innerHeight : 844,
+  }));
+  const miniCardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!miniCollapsed) return;
+    const syncVp = () => {
+      const vv = window.visualViewport;
+      setMiniViewport({
+        w: vv ? vv.width : window.innerWidth,
+        h: vv ? vv.height : window.innerHeight,
+      });
+    };
+    syncVp();
+    window.addEventListener('resize', syncVp, { passive: true });
+    window.addEventListener('orientationchange', syncVp, { passive: true });
+    window.visualViewport?.addEventListener('resize', syncVp);
+    return () => {
+      window.removeEventListener('resize', syncVp);
+      window.removeEventListener('orientationchange', syncVp);
+      window.visualViewport?.removeEventListener('resize', syncVp);
+    };
+  }, [miniCollapsed]);
 
   const startXRef = useRef(0);
   const startYRef = useRef(0);
@@ -130,15 +175,24 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
   const gestureZoneRef = useRef<'left' | 'center' | 'right'>('center');
   const startBrightnessRef = useRef(brightnessPercent);
   const startVolumeRef = useRef(volumePercent);
+  const scrubStartTimeRef = useRef(0);
+  const scrubTargetTimeRef = useRef<number | null>(null);
+  const stageWidthRef = useRef(360);
   const didMoveRef = useRef(false);
   const intentRef = useRef<DragIntent>('idle');
 
   // Double-tap & long-press timers
   const holdTimerRef = useRef<number | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
+  const centerFlashTimerRef = useRef<number | null>(null);
+  const isPlayingRef = useRef(isPlaying);
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' } | null>(null);
   const tapStreakRef = useRef(0);
   const rippleResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
 
   // 2-finger pinch refs
   const pinchStartDistRef = useRef<number | null>(null);
@@ -167,6 +221,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
     return () => {
       clearHoldTimer();
       if (singleTapTimerRef.current !== null) window.clearTimeout(singleTapTimerRef.current);
+      if (centerFlashTimerRef.current !== null) window.clearTimeout(centerFlashTimerRef.current);
       if (rippleResetTimerRef.current !== null) window.clearTimeout(rippleResetTimerRef.current);
     };
   }, [clearHoldTimer]);
@@ -189,6 +244,8 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
     didMoveRef.current = false;
     startBrightnessRef.current = brightnessPercent;
     startVolumeRef.current = volumePercent;
+    scrubStartTimeRef.current = currentTime;
+    stageWidthRef.current = isRotatedLandscape ? Math.max(1, rect.height) : Math.max(1, rect.width);
 
     gestureZoneRef.current = relX < 0.18 ? 'left' : relX > 0.82 ? 'right' : 'center';
 
@@ -206,12 +263,18 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (activePointerIdRef.current !== e.pointerId || miniCollapsed) return;
-    const dx = e.clientX - startXRef.current;
-    const dy = e.clientY - startYRef.current;
+    const rawDx = e.clientX - startXRef.current;
+    const rawDy = e.clientY - startYRef.current;
+    // When rotated 90deg clockwise on a portrait screen, map screen axes to rotated video axes
+    const dx = isRotatedLandscape ? rawDy : rawDx;
+    const dy = isRotatedLandscape ? -rawDx : rawDy;
+
     const now = performance.now();
     const dt = Math.max(1, now - lastTimeRef.current);
-    velocityYRef.current = (e.clientY - lastYRef.current) / dt;
-    velocityXRef.current = (e.clientX - lastXRef.current) / dt;
+    const stepRawDx = e.clientX - lastXRef.current;
+    const stepRawDy = e.clientY - lastYRef.current;
+    velocityYRef.current = (isRotatedLandscape ? -stepRawDx : stepRawDy) / dt;
+    velocityXRef.current = (isRotatedLandscape ? stepRawDy : stepRawDx) / dt;
     lastXRef.current = e.clientX;
     lastYRef.current = e.clientY;
     lastTimeRef.current = now;
@@ -236,7 +299,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
         setIntentSynced('volume');
       } else if (dy > 8) {
         setIntentSynced('minimize');
-      } else if (dy < -8) {
+      } else if (dy < -8 && !isFullscreenMode) {
         setIntentSynced('zoom');
       }
     }
@@ -246,17 +309,25 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
       setLiveZoomScale(null);
       setDragY(rubberBand(Math.max(0, dy), 230, 0.32));
     } else if (currentIntent === 'zoom') {
-      setDragY(0);
-      const base = fitMode === 'fill' ? FILL_TARGET_SCALE : 1;
-      const pullRatio = Math.min(1.6, Math.abs(Math.min(0, dy)) / 135);
-      const nextScale =
-        fitMode === 'fit'
-          ? 1 + Math.pow(pullRatio, 0.85) * 0.32
-          : base + Math.pow(pullRatio, 0.78) * 0.16;
-      setLiveZoomScale(Math.min(1.44, nextScale));
+      setLiveZoomScale(null);
+      // Gentle upward finger-following lift preview before entering landscape fullscreen
+      setDragY(rubberBand(Math.min(0, dy), 110, 0.25));
     } else if (currentIntent === 'scrub') {
-      const secs = Math.round(dx / 6.5);
-      setScrubSeconds(secs);
+      // YouTube-style proportional scrubbing: dragging across the video slides along the real timeline
+      const safeDur = Math.max(0, duration);
+      if (safeDur > 0) {
+        const spanSeconds = Math.min(safeDur, Math.max(90, Math.round(safeDur * 0.25)));
+        const deltaSec = Math.round((dx / Math.max(160, stageWidthRef.current)) * spanSeconds);
+        const targetSec = Math.max(0, Math.min(safeDur, Math.round(scrubStartTimeRef.current + deltaSec)));
+        scrubTargetTimeRef.current = targetSec;
+        setScrubSeconds(targetSec - Math.round(scrubStartTimeRef.current));
+        setScrubTargetTime(targetSec);
+        onScrubPreviewChange?.(targetSec);
+      } else {
+        const secs = Math.round(dx / 6.5);
+        setScrubSeconds(secs);
+        setScrubTargetTime(null);
+      }
     } else if (currentIntent === 'brightness' && onBrightnessChange) {
       const delta = Math.round((-dy / 160) * 70);
       const next = Math.max(30, Math.min(100, Math.round((startBrightnessRef.current + delta) / 5) * 5));
@@ -316,23 +387,29 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
         if (singleTapTimerRef.current !== null) window.clearTimeout(singleTapTimerRef.current);
         singleTapTimerRef.current = window.setTimeout(() => {
           onTogglePlayPause();
-          setCenterFlash({ type: isPlaying ? 'pause' : 'play', key: Date.now() });
-          window.setTimeout(() => setCenterFlash(null), 580);
+          setCenterFlash({ type: isPlayingRef.current ? 'pause' : 'play', key: Date.now() });
+          if (centerFlashTimerRef.current !== null) window.clearTimeout(centerFlashTimerRef.current);
+          centerFlashTimerRef.current = window.setTimeout(() => setCenterFlash(null), 580);
         }, 235);
       }
       return;
     }
 
-    // 3. Commit Minimize (Swipe Down)
+    // 3. Commit Minimize (Swipe Down: exits landscape fullscreen if active, otherwise collapses to Liquid Glass Mini-Player)
     if (currentIntent === 'minimize') {
-      const shouldMinimize = dragY > 74 || velocityYRef.current > 0.52;
+      const shouldCommit = dragY > 68 || velocityYRef.current > 0.48;
       setIntentSynced('idle');
       setDragY(0);
-      if (shouldMinimize) {
+      if (shouldCommit) {
         triggerHaptic(14);
         fireSpringPulse();
-        onMiniCollapsedChange(true);
-        onGestureToast('Đã thu nhỏ xuống thanh Liquid Glass • Kéo lên để mở lại');
+        if (isFullscreenMode && onExitPureFocus) {
+          onExitPureFocus();
+          onGestureToast('Đã thoát toàn màn hình ngang');
+        } else {
+          onMiniCollapsedChange(true);
+          onGestureToast('Đã thu nhỏ xuống thanh Liquid Glass • Kéo lên để mở lại');
+        }
       } else {
         triggerHaptic(8);
         fireSpringPulse();
@@ -340,23 +417,19 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
       return;
     }
 
-    // 4. Commit Zoom / Pure Focus (Swipe Up)
+    // 4. Commit Swipe Up -> Expand & Rotate to Landscape Fullscreen preserving 16:9 aspect ratio (exact YouTube Mobile behavior!)
     if (currentIntent === 'zoom') {
-      const currentScale = liveZoomScale ?? (fitMode === 'fill' ? FILL_TARGET_SCALE : 1);
-      const fastSwipeUp = velocityYRef.current < -0.45;
+      const shouldEnterFullscreen = dragY < -52 || velocityYRef.current < -0.42;
       setIntentSynced('idle');
+      setDragY(0);
       setLiveZoomScale(null);
 
-      if (fitMode === 'fit' && (currentScale > 1.11 || fastSwipeUp)) {
-        triggerHaptic(14);
-        fireSpringPulse();
-        onFitModeChange('fill');
-        onGestureToast('Phóng to phủ kín màn hình • Vuốt lên lần nữa để Toàn màn hình');
-      } else if (fitMode === 'fill' && (currentScale > 1.32 || fastSwipeUp) && onEnterPureFocus) {
+      if (shouldEnterFullscreen && onEnterPureFocus) {
         triggerHaptic(16);
         fireSpringPulse();
+        onFitModeChange('fit');
         onEnterPureFocus();
-        onGestureToast('Toàn màn hình tập trung tuyệt đối');
+        onGestureToast('Đã xoay ngang toàn màn hình chuẩn tỉ lệ 16:9 • Vuốt xuống để thoát');
       } else {
         triggerHaptic(8);
         fireSpringPulse();
@@ -364,16 +437,20 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
       return;
     }
 
-    // 5. Commit Horizontal Scrub Seek
+    // 5. Commit YouTube-Style Horizontal Timeline Scrub Seek
     if (currentIntent === 'scrub') {
-      if (Math.abs(scrubSeconds) >= 2) {
+      const targetSec = scrubTargetTimeRef.current;
+      if (targetSec !== null && duration > 0 && onSeekTo) {
+        onSeekTo(targetSec);
+        triggerHaptic(12);
+      } else if (Math.abs(scrubSeconds) >= 2) {
         onSeekBy?.(scrubSeconds);
         triggerHaptic(12);
-        onGestureToast(
-          scrubSeconds > 0 ? `Tua tới +${scrubSeconds} giây` : `Tua lùi ${scrubSeconds} giây`
-        );
       }
+      scrubTargetTimeRef.current = null;
       setScrubSeconds(0);
+      setScrubTargetTime(null);
+      onScrubPreviewChange?.(null);
       setIntentSynced('idle');
       return;
     }
@@ -437,7 +514,8 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
     }
   };
 
-  // ==================== MINI-PLAYER GESTURES (DRAG UP TO EXPAND / SWIPE SIDE TO DISMISS) ====================
+  // ==================== YOUTUBE MOBILE FLOATING MINIPLAYER GESTURES ====================
+  // Tap to expand back | Drag freely to snap to any 4 corners | Fast swipe off-edge to dismiss
   const handleMiniPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!miniCollapsed || e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button[data-mini-action="true"]')) return;
@@ -465,23 +543,12 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
     lastYRef.current = e.clientY;
     lastTimeRef.current = now;
 
-    if (Math.hypot(dx, dy) > 6) {
+    if (Math.hypot(dx, dy) > 7) {
       didMoveRef.current = true;
       if (intentRef.current === 'idle') {
-        if (Math.abs(dx) > Math.abs(dy) * 1.25 && onClose) {
-          setIntentSynced('miniDismiss');
-        } else {
-          setIntentSynced('expand');
-        }
+        setIntentSynced('expand');
       }
-    }
-
-    if (intentRef.current === 'expand') {
-      setDragX(0);
-      setDragY(rubberBand(dy, 150, 0.28));
-    } else if (intentRef.current === 'miniDismiss') {
-      setDragY(0);
-      setDragX(dx);
+      setMiniDragOffset({ x: dx, y: dy });
     }
   };
 
@@ -489,55 +556,85 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
     if (activePointerIdRef.current !== e.pointerId) return;
     activePointerIdRef.current = null;
 
-    const currentIntent = intentRef.current;
-    if (currentIntent === 'miniDismiss' && onClose) {
-      const shouldClose = Math.abs(dragX) > 105 || Math.abs(velocityXRef.current) > 0.65;
+    if (!didMoveRef.current) {
+      // Tap on floating YouTube miniplayer -> immediately expand back to watch page
       setIntentSynced('idle');
-      setDragX(0);
-      if (shouldClose) {
-        triggerHaptic(14);
-        onClose();
-      } else {
-        triggerHaptic(8);
-      }
-      return;
-    }
-
-    const shouldExpand = !didMoveRef.current || dragY < -42 || velocityYRef.current < -0.42;
-    setIntentSynced('idle');
-    setDragY(0);
-    setDragX(0);
-
-    if (shouldExpand) {
+      setMiniDragOffset(null);
       triggerHaptic(14);
       fireSpringPulse();
       onMiniCollapsedChange(false);
-    } else {
+      return;
+    }
+
+    const rect = miniCardRef.current?.getBoundingClientRect();
+    const vx = velocityXRef.current;
+    const vw = miniViewport.w;
+    const vh = miniViewport.h;
+
+    // Fast horizontal fling off screen edge -> close miniplayer cleanly
+    const flungOffEdge =
+      onClose &&
+      ((Math.abs(vx) > 0.95 && rect && (rect.left < -28 || rect.right > vw + 28)) ||
+        (rect && (rect.right < 56 || rect.left > vw - 56)));
+
+    setIntentSynced('idle');
+    setMiniDragOffset(null);
+
+    if (flungOffEdge && onClose) {
+      triggerHaptic(16);
+      onClose();
+      return;
+    }
+
+    // Snap smoothly to nearest of the 4 screen corners (like YouTube iOS/Android floating miniplayer)
+    if (rect) {
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const isRight = cx >= vw / 2;
+      const isBottom = cy >= vh / 2;
+      const nextCorner = isBottom ? (isRight ? 'br' : 'bl') : isRight ? 'tr' : 'tl';
+      setMiniCorner(nextCorner);
       triggerHaptic(8);
     }
   };
 
   // Live 1:1 finger-following transforms
   const minimizeProgress = intent === 'minimize' ? Math.max(0, Math.min(1.15, dragY / 220)) : 0;
-  const expandedScale = intent === 'minimize' ? Math.max(0.62, 1 - minimizeProgress * 0.34) : 1;
-  const expandedTranslateY = intent === 'minimize' ? dragY : 0;
+  const zoomUpProgress = intent === 'zoom' ? Math.max(0, Math.min(1, -dragY / 110)) : 0;
+  const expandedScale =
+    intent === 'minimize'
+      ? Math.max(0.62, 1 - minimizeProgress * 0.34)
+      : intent === 'zoom'
+        ? 1 + zoomUpProgress * 0.05
+        : 1;
+  const expandedTranslateY = intent === 'minimize' || intent === 'zoom' ? dragY : 0;
   const expandedRadius = intent === 'minimize' ? Math.round(minimizeProgress * 26) : 0;
-  const willCommitMinimize = intent === 'minimize' && dragY > 74;
+  const willCommitMinimize = intent === 'minimize' && dragY > 68;
+  const willCommitFullscreen = intent === 'zoom' && dragY < -52;
 
-  const expandProgress = intent === 'expand' ? Math.max(0, Math.min(1.1, -dragY / 140)) : 0;
-  const miniScale = intent === 'expand' ? 1 + expandProgress * 0.065 : 1;
-  const miniTranslateY = intent === 'expand' ? dragY : 0;
-  const miniTranslateX = intent === 'miniDismiss' ? dragX : 0;
-  const miniOpacity =
-    intent === 'miniDismiss' ? Math.max(0.35, 1 - Math.abs(dragX) / 240) : 1;
+  const miniTranslateX = miniDragOffset ? miniDragOffset.x : 0;
+  const miniTranslateY = miniDragOffset ? miniDragOffset.y : 0;
+  const miniOpacity = miniDragOffset
+    ? Math.max(0.5, 1 - Math.max(0, Math.abs(miniTranslateX) - 90) / 220)
+    : 1;
+  const miniProgressPct =
+    duration > 0 ? Math.max(0, Math.min(100, (currentTime / duration) * 100)) : 0;
+
+  const miniCornerClass =
+    miniCorner === 'br'
+      ? 'right-3 lg:right-6 bottom-[calc(78px+env(safe-area-inset-bottom,0px))] lg:bottom-6'
+      : miniCorner === 'bl'
+        ? 'left-3 lg:left-[100px] bottom-[calc(78px+env(safe-area-inset-bottom,0px))] lg:bottom-6'
+        : miniCorner === 'tr'
+          ? 'right-3 lg:right-6 top-[62px] lg:top-[66px]'
+          : 'left-3 lg:left-[100px] top-[62px] lg:top-[66px]';
 
   const isGestureActive = intent !== 'idle';
-  const willCommitZoom =
-    (intent === 'zoom' || intent === 'pinch') &&
-    (liveZoomScale ?? 1) >= (1 + FILL_TARGET_SCALE) / 2;
+  const willCommitPinchFill =
+    intent === 'pinch' && (liveZoomScale ?? 1) >= (1 + FILL_TARGET_SCALE) / 2;
 
   return (
-    <div className="relative">
+    <div className={isFullscreenMode ? 'relative w-full h-full' : 'relative'}>
       {miniCollapsed && !hideCollapsedBanner && (
         <div className="mb-2 mx-4 lg:mx-0 px-4 py-3 rounded-2xl bg-[#0D1629] border border-slate-700/45 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -560,8 +657,9 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
         </div>
       )}
 
-      {/* Persistent Container: Expanded Video Stage OR iOS 26 Liquid Glass Mini-Player (never unmounts iframe!) */}
+      {/* Persistent Container: Expanded Video Stage OR YouTube Mobile Floating Liquid Glass Miniplayer (never unmounts iframe!) */}
       <div
+        ref={miniCardRef}
         onPointerDown={(e) => {
           if (miniCollapsed) {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -589,35 +687,37 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
         onPointerCancel={miniCollapsed ? finishMiniGesture : undefined}
         className={
           miniCollapsed
-            ? `pointer-events-auto liquid-glass fixed inset-x-3 sm:inset-x-0 sm:mx-auto sm:w-[440px] bottom-[calc(74px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(80px+env(safe-area-inset-bottom,0px))] lg:left-auto lg:right-6 lg:mx-0 lg:bottom-6 lg:w-[416px] z-40 rounded-[24px] sm:rounded-[26px] p-2 pr-2.5 flex items-center gap-2.5 touch-none cursor-grab active:cursor-grabbing ${
+            ? `pointer-events-auto liquid-glass fixed ${miniCornerClass} z-[45] w-[232px] sm:w-[268px] lg:w-[312px] rounded-[20px] overflow-hidden flex flex-col touch-none cursor-grab active:cursor-grabbing ${
                 springPulse ? 'animate-spring-pop' : ''
               }`
-            : `relative w-full bg-black lg:rounded-2xl overflow-hidden shadow-2xl shadow-black/60 border-b lg:border border-[#2D3A54]/60 will-change-transform ${
-                springPulse ? 'animate-spring-pop' : ''
-              }`
+            : isFullscreenMode
+              ? 'relative w-full h-full bg-black overflow-hidden flex items-center justify-center will-change-transform'
+              : `relative w-full bg-black lg:rounded-2xl overflow-hidden shadow-2xl shadow-black/60 border-b lg:border border-[#2D3A54]/60 will-change-transform ${
+                  springPulse ? 'animate-spring-pop' : ''
+                }`
         }
         style={
           miniCollapsed
             ? {
-                transform: `translate3d(${miniTranslateX}px, ${miniTranslateY}px, 0) scale(${miniScale})`,
+                position: 'fixed',
+                transform: `translate3d(${miniTranslateX}px, ${miniTranslateY}px, 0) scale(${miniDragOffset ? 1.03 : 1})`,
                 opacity: miniOpacity,
-                transition:
-                  intent === 'expand' || intent === 'miniDismiss'
-                    ? 'none'
-                    : 'transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease',
+                transition: miniDragOffset
+                  ? 'none'
+                  : 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease',
               }
             : {
                 transform: `translate3d(0, ${expandedTranslateY}px, 0) scale(${expandedScale})`,
                 borderRadius: expandedRadius > 0 ? `${expandedRadius}px` : undefined,
                 transition:
-                  intent === 'minimize'
+                  intent === 'minimize' || intent === 'zoom'
                     ? 'none'
                     : 'transform 480ms cubic-bezier(0.34, 1.56, 0.64, 1), border-radius 360ms ease',
               }
         }
       >
-        {/* Sleek top pill handle on expanded player (also draggable up/down) */}
-        {!miniCollapsed && (
+        {/* Sleek top pill handle on expanded portrait player (hidden in landscape fullscreen) */}
+        {!miniCollapsed && !isFullscreenMode && (
           <div
             onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
@@ -627,12 +727,16 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
             role="slider"
-            aria-label="Vuốt lên phóng to, kéo xuống thu gọn trình phát"
+            aria-label="Vuốt lên xoay ngang toàn màn hình, kéo xuống thu gọn trình phát"
+            aria-valuemin={0}
+            aria-valuemax={1}
+            aria-valuenow={fitMode === 'fill' ? 1 : 0}
             aria-valuetext={fitMode === 'fill' ? 'Phủ kín' : 'Chuẩn 16:9'}
             tabIndex={0}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowUp') {
-                onFitModeChange('fill');
+              if (e.key === 'ArrowUp' && onEnterPureFocus) {
+                onFitModeChange('fit');
+                onEnterPureFocus();
                 fireSpringPulse();
               } else if (e.key === 'ArrowDown') {
                 onMiniCollapsedChange(true);
@@ -644,12 +748,14 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
           </div>
         )}
 
-        {/* Video Frame Slot (full-width when expanded; crisp compact 72px glass-framed artwork when mini) */}
+        {/* Video Frame Slot (full-width when expanded; aspect-preserving stage in landscape fullscreen; watchable 16:9 YouTube mobile PiP when mini) */}
         <div
           className={
             miniCollapsed
-              ? 'relative w-[72px] sm:w-[80px] aspect-video shrink-0 rounded-[14px] overflow-hidden bg-black ring-1 ring-white/25 shadow-md'
-              : 'relative w-full'
+              ? 'relative w-full aspect-video bg-black overflow-hidden shrink-0'
+              : isFullscreenMode
+                ? 'relative w-full h-full flex items-center justify-center'
+                : 'relative w-full'
           }
           onTouchStart={!miniCollapsed ? handleTouchStart : undefined}
           onTouchMove={!miniCollapsed ? handleTouchMove : undefined}
@@ -657,7 +763,49 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
         >
           {children({ liveZoomScale, isGestureActive })}
 
-          {/* Full iOS YouTube Touch Gesture Surface covering upper 76% of video (leaves bottom 52px YouTube scrubber 100% clickable!) */}
+          {/* Mini-Player Top-Right Quick Expand & Close Glass Overlay + Bottom Live Progress Bar */}
+          {miniCollapsed && (
+            <>
+              <div className="absolute top-1.5 right-1.5 z-30 flex items-center gap-1">
+                <button
+                  type="button"
+                  data-mini-action="true"
+                  onClick={() => {
+                    triggerHaptic(12);
+                    fireSpringPulse();
+                    onMiniCollapsedChange(false);
+                  }}
+                  aria-label="Mở rộng video"
+                  title="Mở rộng"
+                  className="liquid-glass-hud w-7 h-7 rounded-full text-white flex items-center justify-center active:scale-90 transition-transform"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+                {onClose && (
+                  <button
+                    type="button"
+                    data-mini-action="true"
+                    onClick={onClose}
+                    aria-label="Đóng trình phát thu nhỏ"
+                    title="Đóng"
+                    className="liquid-glass-hud w-7 h-7 rounded-full text-white hover:text-[#FF6B7A] flex items-center justify-center active:scale-90 transition-transform"
+                  >
+                    <X className="w-3.5 h-3.5 stroke-[2.3]" />
+                  </button>
+                )}
+              </div>
+
+              {/* YouTube Mobile Live Progress Bar along bottom edge of mini video */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[3px] bg-white/25">
+                <div
+                  className="h-full bg-gradient-to-r from-[#38D4FF] via-[#339BFF] to-[#1665F8] transition-[width] duration-300"
+                  style={{ width: `${miniProgressPct}%` }}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Full NonePlay Gesture Surface covering 100% of the pure video frame (zero YouTube internal chrome!) */}
           {!miniCollapsed && (
             <div
               onPointerDown={handleStagePointerDown}
@@ -665,7 +813,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
               onPointerUp={finishStageGesture}
               onPointerCancel={finishStageGesture}
               aria-hidden="true"
-              className="absolute inset-x-0 top-0 bottom-[52px] z-20 touch-none cursor-pointer"
+              className="absolute inset-0 z-20 touch-none cursor-pointer"
             />
           )}
 
@@ -722,20 +870,54 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
             </div>
           )}
 
-          {/* 4. Horizontal Slide-to-Seek Scrub HUD */}
+          {/* 4. YouTube-Style Live Horizontal Timeline Scrubbing Overlay (iOS 26 Liquid Glass) */}
           {intent === 'scrub' && !miniCollapsed && (
-            <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
-              <div className="liquid-glass-hud px-4 py-2 rounded-2xl text-xs font-bold text-white flex items-center gap-2">
-                {scrubSeconds >= 0 ? (
-                  <FastForward className="w-4 h-4 text-[#38D4FF]" />
-                ) : (
-                  <Rewind className="w-4 h-4 text-[#38D4FF]" />
-                )}
-                <span className="font-mono tabular-nums text-sm">
-                  {scrubSeconds >= 0 ? `+${scrubSeconds}s` : `${scrubSeconds}s`}
-                </span>
-                <span className="text-white/75">• Thả tay để tua</span>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-4 pb-3.5 pt-10 bg-gradient-to-t from-black/75 via-black/35 to-transparent flex flex-col gap-2">
+              <div className="flex items-center justify-center">
+                <div className="liquid-glass-hud px-3.5 py-1.5 rounded-full text-xs font-bold text-white flex items-center gap-2">
+                  {scrubSeconds >= 0 ? (
+                    <FastForward className="w-3.5 h-3.5 text-[#38D4FF]" />
+                  ) : (
+                    <Rewind className="w-3.5 h-3.5 text-[#38D4FF]" />
+                  )}
+                  <span className="font-mono tabular-nums text-sm">
+                    {scrubTargetTime !== null
+                      ? formatVideoTimestamp(scrubTargetTime)
+                      : scrubSeconds >= 0
+                        ? `+${scrubSeconds}s`
+                        : `${scrubSeconds}s`}
+                  </span>
+                  {duration > 0 && (
+                    <span className="font-mono tabular-nums text-white/70">
+                      / {formatVideoTimestamp(duration)}
+                    </span>
+                  )}
+                  {Math.abs(scrubSeconds) >= 1 && (
+                    <span className="font-mono tabular-nums text-[#38D4FF]">
+                      ({scrubSeconds > 0 ? `+${scrubSeconds}s` : `${scrubSeconds}s`})
+                    </span>
+                  )}
+                </div>
               </div>
+
+              {duration > 0 && scrubTargetTime !== null && (
+                <div className="relative w-full h-3 flex items-center">
+                  <div className="relative w-full h-[5px] rounded-full bg-white/25 overflow-hidden">
+                    <div
+                      className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#38D4FF] via-[#339BFF] to-[#1665F8]"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, (scrubTargetTime / duration) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <div
+                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#38D4FF] shadow-[0_0_12px_rgba(56,212,255,0.85)]"
+                    style={{
+                      left: `${Math.max(0, Math.min(100, (scrubTargetTime / duration) * 100))}%`,
+                    }}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -779,7 +961,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
             </div>
           )}
 
-          {/* 7. Live Finger-Following Minimize HUD (Swipe Down) */}
+          {/* 7. Live Finger-Following Minimize / Exit Fullscreen HUD (Swipe Down) */}
           {intent === 'minimize' && !miniCollapsed && (
             <div className="pointer-events-none absolute inset-x-0 bottom-3 z-40 flex justify-center">
               <div
@@ -788,77 +970,87 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
                 }`}
               >
                 <Minimize2 className="w-3.5 h-3.5" />
-                <span>{willCommitMinimize ? 'Thả tay để thu nhỏ Liquid Glass' : 'Kéo xuống để thu nhỏ'}</span>
+                <span>
+                  {isFullscreenMode
+                    ? willCommitMinimize
+                      ? 'Thả tay để thoát toàn màn hình'
+                      : 'Vuốt xuống để thoát toàn màn hình'
+                    : willCommitMinimize
+                      ? 'Thả tay để thu nhỏ Liquid Glass'
+                      : 'Kéo xuống để thu nhỏ'}
+                </span>
               </div>
             </div>
           )}
 
-          {/* 8. Live Finger-Following Zoom / Pinch HUD (Swipe Up / 2-Finger Pinch) */}
-          {(intent === 'zoom' || intent === 'pinch') && liveZoomScale !== null && !miniCollapsed && (
+          {/* 8. Swipe Up -> Landscape Fullscreen HUD */}
+          {intent === 'zoom' && !miniCollapsed && !isFullscreenMode && (
+            <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
+              <div
+                className={`liquid-glass-hud px-4 py-2 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors ${
+                  willCommitFullscreen ? 'text-[#38D4FF]' : 'text-white'
+                }`}
+              >
+                <Maximize2 className="w-4 h-4 text-[#38D4FF]" />
+                <span>
+                  {willCommitFullscreen
+                    ? 'Thả tay để xoay ngang toàn màn hình 16:9'
+                    : 'Vuốt lên để xoay ngang toàn màn hình'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* 9. 2-Finger Pinch-to-Zoom HUD */}
+          {intent === 'pinch' && liveZoomScale !== null && !miniCollapsed && (
             <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center">
               <div className="liquid-glass-hud px-4 py-2 rounded-2xl text-xs font-semibold text-white flex items-center gap-2">
                 <Maximize2 className="w-4 h-4 text-[#38D4FF]" />
                 <span className="font-mono tabular-nums">{liveZoomScale.toFixed(2)}x</span>
                 <span>•</span>
-                <span>
-                  {liveZoomScale > 1.32 && fitMode === 'fill'
-                    ? 'Thả để Toàn màn hình'
-                    : willCommitZoom
-                      ? 'Thả để phủ kín'
-                      : 'Thu về 16:9'}
-                </span>
+                <span>{willCommitPinchFill ? 'Thả để phủ kín' : 'Thu về chuẩn 16:9'}</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* ==================== iOS 26 LIQUID GLASS MINI-PLAYER CONTENT ==================== */}
+        {/* ==================== YOUTUBE MOBILE LIQUID GLASS MINIPLAYER BAR ==================== */}
         {miniCollapsed && (
-          <>
-            {/* Subtle top center liquid grab pill */}
-            <div className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 w-8 h-[3px] rounded-full bg-[#0B162C]/20 dark:bg-white/30" />
-
-            <div className="flex-1 min-w-0 py-0.5">
-              <p className="text-[13px] font-bold text-[#0B162C] dark:text-white truncate leading-snug">
+          <div className="relative z-10 px-2.5 py-2 flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <p className="text-[12px] font-bold text-[#0B162C] dark:text-white truncate leading-tight">
                 {video.title}
               </p>
-              <p className="text-[11px] font-medium text-[#314466] dark:text-white/70 truncate mt-0.5">
+              <p className="text-[10.5px] font-medium text-[#314466] dark:text-white/70 truncate mt-0.5">
                 {video.channelName}
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 data-mini-action="true"
                 onClick={onTogglePlayPause}
                 aria-label={isPlaying ? 'Tạm dừng' : 'Phát tiếp'}
-                className="liquid-glass-orb w-9 h-9 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-90 transition-transform"
+                className="liquid-glass-orb w-8 h-8 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-90 transition-transform"
               >
-                {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current translate-x-0.5" />}
+                {isPlaying ? (
+                  <Pause className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current translate-x-0.5" />
+                )}
               </button>
               <button
                 type="button"
                 data-mini-action="true"
                 onClick={onNext}
                 aria-label="Video tiếp theo"
-                className="liquid-glass-orb w-9 h-9 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-90 transition-transform"
+                className="liquid-glass-orb w-8 h-8 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-90 transition-transform"
               >
-                <SkipForward className="w-4 h-4 fill-current" />
+                <SkipForward className="w-3.5 h-3.5 fill-current" />
               </button>
-              {onClose && (
-                <button
-                  type="button"
-                  data-mini-action="true"
-                  onClick={onClose}
-                  aria-label="Đóng trình phát thu nhỏ"
-                  className="liquid-glass-orb w-8 h-8 rounded-full text-[#465A7D] dark:text-white/80 hover:text-[#FF5A6E] flex items-center justify-center active:scale-90 transition-transform"
-                >
-                  <X className="w-3.5 h-3.5 stroke-[2.3]" />
-                </button>
-              )}
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

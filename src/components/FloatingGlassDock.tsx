@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Home, Tv, Globe, UserCircle2, Plus, CirclePlus } from 'lucide-react';
+import { Home, Tv, UserCircle2, Plus, CirclePlus } from 'lucide-react';
 import type { MainNavTab } from '../types/video';
+import type { GoogleUserProfile } from '../lib/googleAuth';
 import { BrandMark } from './BrandMark';
+import { GoogleUserAvatar } from './GoogleAccountCard';
 
 interface FloatingGlassDockProps {
   activeNav: MainNavTab;
   onSelectNav: (tab: MainNavTab) => void;
   onOpenAdd: () => void;
+  googleUser?: GoogleUserProfile | null;
 }
 
 const DESKTOP_NAV_ITEMS: {
@@ -16,26 +19,25 @@ const DESKTOP_NAV_ITEMS: {
 }[] = [
   { id: 'home', label: 'Trang chủ', icon: Home },
   { id: 'subscriptions', label: 'Đăng ký', icon: Tv },
-  { id: 'web', label: 'Trình duyệt', icon: Globe },
   { id: 'you', label: 'Bạn', icon: UserCircle2 },
 ];
 
 const ACTIVE_SLOT_INDEX: Record<MainNavTab, number> = {
   home: 0,
   subscriptions: 1,
-  web: 3,
-  you: 4,
+  you: 3,
 };
 
 /**
  * Unified iOS 26 Liquid Glass Icon-Only Floating Capsule Bottom Dock:
- * 5 balanced 23–24px icons: [Home] [Subscriptions] [⊕] [Browser] [Avatar N]
+ * 4 balanced 23–24px icons: [Home] [Subscriptions] [⊕] [Avatar N / Google Avatar]
  * Single continuous frosted glass bar with one elastic sliding active droplet pill.
  */
 export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
   activeNav,
   onSelectNav,
   onOpenAdd,
+  googleUser = null,
 }) => {
   const activeSlot = ACTIVE_SLOT_INDEX[activeNav];
   const prevSlotRef = useRef(activeSlot);
@@ -78,13 +80,13 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
         onPointerDown={(e) => updatePointerGlint(e.clientX, e.clientY, true)}
         onPointerLeave={() => updatePointerGlint(0, 0, false)}
         onPointerCancel={() => updatePointerGlint(0, 0, false)}
-        className="pointer-events-auto liquid-glass w-full max-w-[min(408px,calc(100vw-24px))] h-[52px] sm:h-[56px] px-1.5 py-1.5 rounded-full"
+        className="pointer-events-auto liquid-glass w-full max-w-[min(344px,calc(100vw-28px))] h-[52px] sm:h-[56px] px-1.5 py-1.5 rounded-full"
       >
-        <div className="relative z-10 grid grid-cols-5 h-full w-full items-center">
+        <div className="relative z-10 grid grid-cols-4 h-full w-full items-center">
           {/* Single Spring-Sliding Elastic Liquid Glass Active Droplet */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 w-1/5 px-0.5 will-change-transform"
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/4 px-0.5 will-change-transform"
             style={{
               transform: `translate3d(${activeSlot * 100}%, 0, 0)`,
               transition: 'transform 400ms cubic-bezier(0.28, 1.36, 0.36, 1)',
@@ -137,55 +139,35 @@ export const FloatingGlassDock: React.FC<FloatingGlassDockProps> = ({
             />
           </button>
 
-          {/* Slot 2: Unified Clean Circle-Plus Paste Link Icon (no clunky competing orb) */}
+          {/* Slot 2: Mở từ đường dẫn YouTube */}
           <button
             type="button"
             onClick={onOpenAdd}
-            aria-label="Dán đường dẫn YouTube"
-            title="Dán đường dẫn YouTube"
+            aria-label="Mở từ đường dẫn YouTube"
+            title="Mở từ đường dẫn YouTube"
             className="relative z-10 h-full min-h-[42px] rounded-full text-[#283B5E] dark:text-white/80 hover:text-[#0B162C] dark:hover:text-white flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF]"
           >
             <CirclePlus className="w-[23px] h-[23px] stroke-[1.85]" />
           </button>
 
-          {/* Slot 3: Trình duyệt */}
-          <button
-            type="button"
-            onClick={() => onSelectNav('web')}
-            aria-label="Trình duyệt"
-            title="Trình duyệt"
-            aria-current={activeNav === 'web' ? 'page' : undefined}
-            className={`relative z-10 h-full min-h-[42px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF] ${
-              activeNav === 'web'
-                ? 'text-[#145CF0] dark:text-white'
-                : 'text-[#283B5E] dark:text-white/75 hover:text-[#0B162C] dark:hover:text-white'
-            }`}
-          >
-            <Globe
-              className={`w-[22px] h-[22px] transition-transform duration-200 ${
-                activeNav === 'web' ? 'scale-105 stroke-[2.3]' : 'stroke-[1.9]'
-              }`}
-            />
-          </button>
-
-          {/* Slot 4: Bạn (Compact 24px Cobalt 'N' Avatar matched to 22-23px icon baseline) */}
+          {/* Slot 3: Bạn (Compact 24px Google Avatar or Cobalt 'N' Avatar matched to 22-23px icon baseline) */}
           <button
             type="button"
             onClick={() => onSelectNav('you')}
-            aria-label="Bạn"
-            title="Bạn"
+            aria-label={googleUser?.displayName ? `Bạn (${googleUser.displayName})` : 'Bạn'}
+            title={googleUser?.displayName || 'Bạn'}
             aria-current={activeNav === 'you' ? 'page' : undefined}
             className="relative z-10 h-full min-h-[42px] rounded-full flex items-center justify-center transition-transform duration-200 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#339BFF]"
           >
-            <span
-              className={`w-[24px] h-[24px] rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-[11px] leading-none flex items-center justify-center transition-all duration-200 ${
+            <GoogleUserAvatar
+              user={googleUser}
+              size="xs"
+              className={`transition-all duration-200 ${
                 activeNav === 'you'
                   ? 'ring-[1.75px] ring-white scale-105 shadow-[0_0_10px_rgba(56,212,255,0.5)]'
-                  : 'ring-1 ring-white/40 opacity-90'
+                  : 'ring-1 ring-white/40 opacity-95'
               }`}
-            >
-              N
-            </span>
+            />
           </button>
         </div>
       </div>
@@ -200,11 +182,12 @@ export const DesktopNavigationRail: React.FC<FloatingGlassDockProps> = ({
   activeNav,
   onSelectNav,
   onOpenAdd,
+  googleUser = null,
 }) => {
   return (
     <aside
       aria-label="Thanh điều hướng bên trái"
-      className="hidden lg:flex flex-col items-center w-[84px] xl:w-[88px] shrink-0 sticky top-0 h-[100dvh] py-5 px-2 bg-[#FAFDFF]/90 dark:bg-[#10131B]/90 backdrop-blur-xl border-r border-[#B3CFF5]/60 dark:border-[#2D3A54]/50 z-30"
+      className="hidden lg:flex flex-col items-center w-[84px] xl:w-[88px] shrink-0 sticky top-0 h-[100dvh] py-5 px-2 liquid-glass-bar border-r border-white/45 dark:border-white/12 z-30"
     >
       <div className="mb-6 select-none" aria-hidden="true">
         <BrandMark className="w-11 h-11" />
@@ -214,6 +197,7 @@ export const DesktopNavigationRail: React.FC<FloatingGlassDockProps> = ({
         {DESKTOP_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isSelected = activeNav === item.id;
+          const showGoogleAvatar = item.id === 'you' && Boolean(googleUser);
           return (
             <button
               key={item.id}
@@ -229,7 +213,15 @@ export const DesktopNavigationRail: React.FC<FloatingGlassDockProps> = ({
                     : 'liquid-glass-orb text-[#145CF0] dark:text-[#D9ECFF] group-hover:scale-105'
                 }`}
               >
-                <Icon className="w-5 h-5" />
+                {showGoogleAvatar ? (
+                  <GoogleUserAvatar
+                    user={googleUser}
+                    size="xs"
+                    className="w-7 h-7 ring-1 ring-white/70"
+                  />
+                ) : (
+                  <Icon className="w-5 h-5" />
+                )}
               </div>
               <span
                 className={`text-[11px] font-semibold whitespace-nowrap ${

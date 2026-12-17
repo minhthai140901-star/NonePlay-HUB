@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   X,
   Gauge,
@@ -74,6 +74,15 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
   onOpenSleepTimer,
   onToggleEcoMode,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const sliderPercent = ((playbackRate - 0.25) / (3 - 0.25)) * 100;
@@ -94,10 +103,10 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-[#FAFDFF] dark:bg-[#10131B] border-t md:border border-[#B3CFF5] dark:border-[#2D3A54] rounded-t-3xl md:rounded-3xl p-5 pb-7 shadow-2xl max-h-[88vh] overflow-y-auto space-y-3.5"
+        className="liquid-glass-sheet w-full max-w-lg rounded-t-3xl md:rounded-3xl p-5 pb-7 max-h-[88vh] overflow-y-auto space-y-3.5"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 rounded-full bg-slate-400/50 mx-auto md:hidden" />
+        <div className="w-10 h-1.5 rounded-full bg-white/40 mx-auto md:hidden" />
 
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-lg font-bold text-[#0B162C] dark:text-[#F2F7FF]">
@@ -107,14 +116,14 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Đóng chỉnh nhanh"
-            className="w-10 h-10 rounded-xl bg-[#E3EEFD] dark:bg-[#171C28] text-[#0B162C] dark:text-white flex items-center justify-center"
+            className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-95 transition-transform"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* 0. Smooth Playback Speed Card (0.25x - 3.0x + 2.5x & 3x presets) */}
-        <div className="rounded-[20px] p-3.5 bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/22 space-y-2.5">
+        <div className="liquid-glass-surface rounded-[20px] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-[9px] bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white flex items-center justify-center">
@@ -145,7 +154,7 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
                 onPlaybackRateChange(Math.max(0.25, Math.round((playbackRate - 0.25) * 20) / 20))
               }
               aria-label="Giảm tốc độ phát"
-              className="w-10 h-10 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-[#0B162C] dark:text-[#9EB5D6] flex items-center justify-center shrink-0"
+              className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-[#DCEBFF] flex items-center justify-center shrink-0 active:scale-95"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -170,7 +179,7 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
                 onPlaybackRateChange(Math.min(3.0, Math.round((playbackRate + 0.25) * 20) / 20))
               }
               aria-label="Tăng tốc độ phát"
-              className="w-10 h-10 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5]/60 dark:border-[#2D3A54] text-[#0B162C] dark:text-[#9EB5D6] flex items-center justify-center shrink-0"
+              className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-[#DCEBFF] flex items-center justify-center shrink-0 active:scale-95"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -188,10 +197,10 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
                       key={preset}
                       type="button"
                       onClick={() => onPlaybackRateChange(preset)}
-                      className={`min-h-[36px] rounded-[10px] font-mono text-xs font-bold tabular-nums transition-all active:scale-95 ${
+                      className={`min-h-[36px] rounded-[12px] font-mono text-xs font-bold tabular-nums transition-all active:scale-95 ${
                         selected
                           ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
-                          : 'bg-[#D4E5FC]/70 dark:bg-[#202738] text-[#465A7D] dark:text-[#9EB5D6]'
+                          : 'liquid-glass-orb text-[#465A7D] dark:text-[#DCEBFF]'
                       }`}
                     >
                       {label}
@@ -203,8 +212,8 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
           </div>
 
           {isAboveNativeCap && (
-            <div className="flex items-start gap-2 rounded-xl bg-[#0A324D]/35 border border-[#38D4FF]/25 p-2.5 text-[11px] text-[#044A73] dark:text-[#B5ECFF] leading-relaxed">
-              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <div className="liquid-glass-surface flex items-start gap-2 rounded-xl p-2.5 text-[11px] text-[#044A73] dark:text-[#B5ECFF] leading-relaxed">
+              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#38D4FF]" />
               <span>
                 Đã chọn <strong className="font-mono">{formattedSpeed}</strong> (trên bản xem trước web trình phát nhúng áp dụng tối đa {effectiveRate.toFixed(1)}x; bản APK Android mở khóa đầy đủ đến 3.0x).
               </span>
@@ -214,7 +223,7 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
 
         {/* 1. Brightness & 2. Volume */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-[20px] p-3.5 bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/20">
+          <div className="liquid-glass-surface rounded-[20px] p-3.5">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
                 <Sun className="w-4 h-4 text-[#4F46E5] dark:text-[#8DA2FF]" />
@@ -241,7 +250,7 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
             />
           </div>
 
-          <div className="rounded-[20px] p-3.5 bg-gradient-to-br from-white to-[#E7F1FE] dark:from-[#152544]/90 dark:to-[#0E1A31]/95 border border-[#B5D2F7] dark:border-[#BCE2FF]/20">
+          <div className="liquid-glass-surface rounded-[20px] p-3.5">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
                 {userMuted ? (
@@ -315,10 +324,10 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
               key={tile.label}
               type="button"
               onClick={tile.onClick}
-              className={`py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 border transition-all active:scale-95 ${
+              className={`py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 ${
                 tile.active
-                  ? 'bg-gradient-to-br from-[#38D4FF]/22 to-[#102243] border-[#38D4FF]/60 text-[#0284C7] dark:text-[#38D4FF]'
-                  : 'bg-white dark:bg-[#171C28] border-[#B3CFF5]/60 dark:border-[#2D3A54] text-[#0B162C] dark:text-[#F2F7FF]'
+                  ? 'liquid-glass-pill text-[#0B4FD6] dark:text-[#38D4FF]'
+                  : 'liquid-glass-orb text-[#0B162C] dark:text-[#F2F7FF]'
               }`}
             >
               {tile.icon}
@@ -328,10 +337,10 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
         </div>
 
         {/* 4. Gesture Guide */}
-        <div className="pt-2 border-t border-[#B3CFF5]/40 dark:border-[#2D3A54]/50 flex items-start gap-2 text-xs text-[#465A7D] dark:text-[#9EB5D6] leading-relaxed">
+        <div className="liquid-glass-surface rounded-2xl p-3 flex items-start gap-2 text-xs text-[#465A7D] dark:text-[#C4D8F2] leading-relaxed">
           <Hand className="w-4 h-4 text-[#0284C7] dark:text-[#38D4FF] shrink-0 mt-0.5" />
           <span>
-            Vuốt lên: Phóng to / Toàn màn hình • Vuốt xuống: Thu nhỏ Liquid Glass • Nhấn giữ: Tua 2x • Chạm đúp trái/phải: ±10s • Trượt ngang: Tua nhanh • Cạnh trái/phải: Sáng & Loa
+            Vuốt lên: Xoay ngang toàn màn hình 16:9 • Vuốt xuống: Thoát toàn màn hình / Thu nhỏ Liquid Glass • Nhấn giữ: Tua 2x • Chạm đúp trái/phải: ±10s • Trượt ngang: Kéo thanh thời gian • Cạnh trái/phải: Sáng & Loa
           </span>
         </div>
       </div>

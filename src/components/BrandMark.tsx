@@ -14,7 +14,7 @@ export const BrandMark: React.FC<{ className?: string }> = ({ className = 'w-9 h
 
   return (
     <div
-      className={`relative shrink-0 rounded-[28%] p-1 flex items-center justify-center border border-[#9AD4FF]/45 dark:border-[#9AD4FF]/35 bg-gradient-to-br from-white to-[#EBF4FD] dark:from-[#15294D] dark:to-[#0C1830] shadow-sm ${className}`}
+      className={`liquid-glass-orb relative shrink-0 rounded-[28%] p-1 flex items-center justify-center ${className}`}
       aria-hidden="true"
     >
       <svg
@@ -97,10 +97,10 @@ export const GlassIconButton: React.FC<GlassIconButtonProps> = ({
 }) => {
   const dim =
     size === 'sm'
-      ? 'w-9 h-9 rounded-[11px]'
+      ? 'w-9 h-9 rounded-full'
       : size === 'lg'
-        ? 'w-12 h-12 rounded-[15px]'
-        : 'w-10 h-10 rounded-[12px]';
+        ? 'w-12 h-12 rounded-full'
+        : 'w-10 h-10 rounded-full';
 
   return (
     <button
@@ -108,8 +108,8 @@ export const GlassIconButton: React.FC<GlassIconButtonProps> = ({
       {...props}
       className={`relative inline-flex items-center justify-center shrink-0 transition-all duration-150 active:scale-95 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B95FF] ${dim} ${
         selected
-          ? 'bg-gradient-to-br from-[#339BFF] via-[#1665F8] to-[#0A39D6] text-white border border-white/60 shadow-[0_3px_12px_rgba(22,101,248,0.45)]'
-          : 'bg-gradient-to-br from-white to-[#DCEBFF] dark:from-[#1F3866]/90 dark:to-[#122342]/95 text-[#145CF0] dark:text-[#D9ECFF] border border-[#B3CFF5] dark:border-[#BCE2FF]/25 hover:brightness-105 dark:hover:brightness-115 shadow-sm'
+          ? 'bg-gradient-to-br from-[#339BFF]/95 via-[#1665F8]/95 to-[#0A39D6]/95 text-white border border-white/55 shadow-[inset_0_1px_0.6px_rgba(255,255,255,0.6),0_4px_14px_rgba(22,101,248,0.42)] backdrop-blur-md'
+          : 'liquid-glass-orb text-[#145CF0] dark:text-white/90 hover:brightness-110'
       } ${className}`}
     >
       {children}

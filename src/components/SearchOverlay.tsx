@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { VideoItem } from '../types/video';
 import { ChannelAvatar } from './ChannelAvatar';
+import { HorizontalDragStrip } from './VideoFeedView';
 
 interface SearchOverlayProps {
   open: boolean;
@@ -446,28 +447,28 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#EFF5FE] dark:bg-[#090B10] text-[#0B162C] dark:text-[#F2F7FF]"
+      className="fixed inset-0 z-50 flex flex-col liquid-glass-canvas text-[#0B162C] dark:text-[#F2F7FF]"
       role="dialog"
       aria-modal="true"
       aria-label="Tìm kiếm trên NonePlay"
     >
-      {/* ==================== YOUTUBE-STYLE TOP SEARCH BAR ==================== */}
-      <header className="shrink-0 pt-[env(safe-area-inset-top)] bg-[#EFF5FE]/95 dark:bg-[#090B10]/95 backdrop-blur-md border-b border-[#0B162C]/8 dark:border-white/8">
-        <div className="max-w-5xl mx-auto h-[56px] px-1.5 sm:px-3 flex items-center gap-1.5 sm:gap-2.5">
+      {/* ==================== YOUTUBE iOS 26 LIQUID GLASS TOP SEARCH BAR ==================== */}
+      <header className="shrink-0 pt-[env(safe-area-inset-top)] liquid-glass-bar border-b border-white/50 dark:border-white/12">
+        <div className="max-w-5xl mx-auto h-[58px] px-2 sm:px-3 flex items-center gap-2">
           {/* Left Back Button */}
           <button
             type="button"
             onClick={handleBack}
             aria-label="Quay lại"
-            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#0B162C] dark:text-[#F2F7FF] hover:bg-[#0B162C]/8 dark:hover:bg-white/10 active:scale-95 transition-all shrink-0"
+            className="liquid-glass-orb w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#0B162C] dark:text-[#F2F7FF] hover:brightness-110 active:scale-90 transition-all shrink-0"
           >
-            <ArrowLeft className="w-[22px] h-[22px]" />
+            <ArrowLeft className="w-[20px] h-[20px]" />
           </button>
 
-          {/* Center Capsule Search Bar */}
+          {/* Center Liquid Glass Capsule Search Bar */}
           <form
             onSubmit={handleFormSubmit}
-            className="flex-1 min-w-0 flex items-center h-[40px] rounded-full bg-[#DCE8FB]/85 dark:bg-[#1A1F2B] border border-transparent focus-within:border-[#2980FF]/55 dark:focus-within:border-[#339BFF]/55 pl-3.5 pr-1 transition-colors"
+            className="liquid-glass-surface flex-1 min-w-0 flex items-center h-[42px] rounded-full focus-within:ring-2 focus-within:ring-[#339BFF]/60 pl-3.5 pr-1 transition-all"
           >
             <Search className="hidden sm:block w-4 h-4 text-[#5A6D90] dark:text-[#8A98B3] mr-2.5 shrink-0" />
             <input
@@ -500,31 +501,31 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                   window.setTimeout(() => inputRef.current?.focus(), 10);
                 }}
                 aria-label="Xóa từ khóa"
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[#4A5E82] dark:text-[#A3B1CA] hover:bg-[#0B162C]/10 dark:hover:bg-white/10 transition-colors shrink-0"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#4A5E82] dark:text-[#A3B1CA] hover:bg-white/20 dark:hover:bg-white/10 transition-colors shrink-0"
               >
                 <X className="w-[18px] h-[18px]" />
               </button>
             )}
 
-            {/* Desktop inline Search submit icon (mirrors YouTube desktop search bar) */}
+            {/* Desktop inline Search submit icon */}
             <button
               type="submit"
               aria-label="Tìm kiếm"
-              className="hidden sm:flex w-9 h-8 rounded-full items-center justify-center text-[#0B162C] dark:text-[#E5EEFF] hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0 ml-0.5"
+              className="hidden sm:flex w-9 h-8 rounded-full items-center justify-center text-[#0B162C] dark:text-[#E5EEFF] hover:bg-white/20 dark:hover:bg-white/10 transition-colors shrink-0 ml-0.5"
             >
               <Search className="w-[18px] h-[18px]" />
             </button>
           </form>
 
-          {/* Right Voice Search Button (YouTube circular mic button) */}
+          {/* Right Voice Search Button (Liquid Glass Orb) */}
           <button
             type="button"
             onClick={handleVoiceToggle}
             aria-label={isListening ? 'Dừng tìm kiếm giọng nói' : 'Tìm kiếm bằng giọng nói'}
-            className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center transition-all active:scale-95 shrink-0 ${
+            className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center transition-all active:scale-90 shrink-0 ${
               isListening
-                ? 'bg-[#2980FF] text-white shadow-md shadow-[#2980FF]/40'
-                : 'bg-[#DCE8FB]/85 dark:bg-[#1A1F2B] text-[#0B162C] dark:text-[#F2F7FF] hover:bg-[#CEE0FA] dark:hover:bg-[#242B3B]'
+                ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white border border-white/60 shadow-md shadow-[#2980FF]/45'
+                : 'liquid-glass-orb text-[#0B162C] dark:text-[#F2F7FF] hover:brightness-110'
             }`}
           >
             {isListening ? <MicOff className="w-[19px] h-[19px]" /> : <Mic className="w-[19px] h-[19px]" />}
@@ -534,7 +535,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
         {/* Voice listening status strip */}
         {(isListening || voiceNotice) && (
           <div className="max-w-5xl mx-auto px-4 pb-2.5 flex items-center justify-between gap-2 text-xs">
-            <span className={isListening ? 'text-[#2980FF] dark:text-[#66B2FF] font-medium' : 'text-[#5A6D90] dark:text-[#9AA8C2]'}>
+            <span className={isListening ? 'text-[#145CF0] dark:text-[#38D4FF] font-semibold' : 'text-[#5A6D90] dark:text-[#9AA8C2]'}>
               {isListening ? 'Đang nghe... hãy nói tên video hoặc kênh bạn muốn tìm' : voiceNotice}
             </span>
             <button
@@ -544,33 +545,35 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 setIsListening(false);
                 setVoiceNotice(null);
               }}
-              className="text-[#5A6D90] dark:text-[#9AA8C2] hover:text-[#0B162C] dark:hover:text-white font-medium whitespace-nowrap shrink-0"
+              className="liquid-glass-orb px-2.5 py-0.5 rounded-full text-[#33486B] dark:text-white/85 font-semibold whitespace-nowrap shrink-0"
             >
               Đóng
             </button>
           </div>
         )}
 
-        {/* ==================== YOUTUBE FILTER CHIPS (RESULTS MODE) ==================== */}
+        {/* ==================== LIQUID GLASS FILTER CHIPS (RESULTS MODE) ==================== */}
         {mode === 'results' && !loading && results.length > 0 && (
-          <div className="max-w-5xl mx-auto px-3 pb-2.5 pt-0.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
-            {filterOptions.map((chip) => {
-              const active = activeFilter === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setActiveFilter(chip.id)}
-                  className={`h-8 px-3 rounded-lg text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                    active
-                      ? 'bg-[#0B162C] text-white dark:bg-[#F2F7FF] dark:text-[#090B10]'
-                      : 'bg-[#DCE8FB]/80 text-[#1D2D4C] hover:bg-[#CEE0FA] dark:bg-[#1A1F2B] dark:text-[#E2ECFF] dark:hover:bg-[#252C3D]'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
+          <div className="max-w-5xl mx-auto px-3 pb-2.5 pt-0.5">
+            <HorizontalDragStrip className="flex items-center gap-2 py-0.5">
+              {filterOptions.map((chip) => {
+                const active = activeFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setActiveFilter(chip.id)}
+                    className={`h-8 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all active:scale-95 ${
+                      active
+                        ? 'liquid-glass-pill text-[#0B4FD6] dark:text-white font-bold'
+                        : 'liquid-glass-orb text-[#33486B] dark:text-white/80 hover:brightness-110'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </HorizontalDragStrip>
           </div>
         )}
       </header>
@@ -579,7 +582,8 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
       <div className="flex-1 overflow-y-auto overscroll-contain pb-[max(20px,env(safe-area-inset-bottom))]">
         {/* -------------------- MODE 1: YOUTUBE SUGGESTIONS & RECENT HISTORY -------------------- */}
         {mode === 'suggest' && (
-          <div className="max-w-3xl mx-auto py-1">
+          <div className="max-w-3xl mx-auto px-2.5 sm:px-4 py-3">
+            <div className="liquid-glass-surface rounded-[24px] overflow-hidden">
             {/* Instant 1-tap open if user pasted a YouTube link */}
             {pastedUrl && (
               <button
@@ -678,6 +682,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                 </li>
               ))}
             </ul>
+            </div>
           </div>
         )}
 
@@ -705,41 +710,45 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
 
             {/* Error State */}
             {!loading && error && (
-              <div className="px-6 py-16 text-center max-w-md mx-auto">
-                <div className="w-12 h-12 rounded-full bg-red-500/10 text-red-500 dark:text-red-400 flex items-center justify-center mx-auto mb-3">
-                  <AlertCircle className="w-6 h-6" />
+              <div className="px-4 py-12 max-w-md mx-auto">
+                <div className="liquid-glass-surface rounded-[24px] p-6 text-center">
+                  <div className="w-12 h-12 rounded-full bg-red-500/15 text-red-500 dark:text-red-400 flex items-center justify-center mx-auto mb-3">
+                    <AlertCircle className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm text-[#35496B] dark:text-[#B9C5DB] mb-4">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => executeSearch(submittedQuery || query)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] border border-white/50 text-white text-sm font-semibold shadow-md transition-transform active:scale-95"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Thử lại</span>
+                  </button>
                 </div>
-                <p className="text-sm text-[#35496B] dark:text-[#B9C5DB] mb-4">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => executeSearch(submittedQuery || query)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#2980FF] hover:bg-[#1D6CE0] text-white text-sm font-medium transition-colors"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Thử lại</span>
-                </button>
               </div>
             )}
 
             {/* Empty after client-side filter */}
             {!loading && !error && results.length > 0 && filteredResults.length === 0 && (
-              <div className="px-6 py-16 text-center max-w-md mx-auto">
-                <p className="text-sm text-[#4A5E82] dark:text-[#9AA8C2] mb-3">
-                  Không có video nào khớp với bộ lọc hiện tại.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveFilter('all')}
-                  className="px-4 py-2 rounded-full bg-[#DCE8FB] dark:bg-[#1A1F2B] text-[#0B162C] dark:text-white text-xs font-semibold hover:opacity-90 transition-opacity"
-                >
-                  Xem tất cả kết quả ({results.length})
-                </button>
+              <div className="px-4 py-12 max-w-md mx-auto">
+                <div className="liquid-glass-surface rounded-[24px] p-6 text-center">
+                  <p className="text-sm text-[#4A5E82] dark:text-[#9AA8C2] mb-3">
+                    Không có video nào khớp với bộ lọc hiện tại.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilter('all')}
+                    className="liquid-glass-orb px-4 py-2 rounded-full text-[#0B162C] dark:text-white text-xs font-semibold hover:brightness-110 transition-all"
+                  >
+                    Xem tất cả kết quả ({results.length})
+                  </button>
+                </div>
               </div>
             )}
 
-            {/* Results List: Edge-to-edge on mobile, horizontal YouTube rows on md+ */}
+            {/* Results List: Liquid Glass Cards */}
             {!loading && !error && filteredResults.length > 0 && (
-              <div className="md:px-4 md:py-4 divide-y divide-transparent md:space-y-4">
+              <div className="px-3 sm:px-4 py-3 sm:py-4 space-y-3 sm:space-y-4">
                 {filteredResults.map((video) => {
                   const isSaved = savedIds.includes(video.id);
                   const live = isLiveVideo(video);
@@ -747,14 +756,14 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                   return (
                     <article
                       key={video.id}
-                      className="group flex flex-col md:flex-row md:items-start md:gap-4 pb-5 md:pb-0 cursor-pointer"
+                      className="liquid-glass-card group flex flex-col md:flex-row md:items-start md:gap-4 rounded-[20px] overflow-hidden md:p-2.5 cursor-pointer hover:brightness-105 transition-all"
                       onClick={() => {
                         onSelectVideo(video);
                         onClose();
                       }}
                     >
-                      {/* 16:9 Thumbnail: Full-bleed mobile / Rounded 320-360px desktop */}
-                      <div className="relative w-full md:w-[320px] lg:w-[360px] aspect-video md:rounded-xl overflow-hidden bg-black shrink-0">
+                      {/* 16:9 Thumbnail */}
+                      <div className="relative w-full md:w-[320px] lg:w-[360px] aspect-video md:rounded-[14px] overflow-hidden bg-black shrink-0">
                         <img
                           src={video.thumbnail}
                           alt={video.title}
@@ -763,18 +772,18 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                         />
                         {live ? (
-                          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-[#E11D48] text-[11px] font-semibold tracking-wide text-white">
+                          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-[#E11D48]/90 backdrop-blur-md border border-white/30 text-[11px] font-semibold tracking-wide text-white">
                             TRỰC TIẾP
                           </span>
                         ) : video.durationText ? (
-                          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/82 text-[11px] font-mono font-medium tabular-nums text-white">
+                          <span className="liquid-glass-hud absolute bottom-2 right-2 px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold tabular-nums text-white">
                             {video.durationText}
                           </span>
                         ) : null}
                       </div>
 
-                      {/* Metadata: YouTube mobile bottom row / YouTube desktop right column */}
-                      <div className="flex-1 min-w-0 px-3 pt-2.5 md:px-0 md:pt-0.5 flex items-start gap-3">
+                      {/* Metadata */}
+                      <div className="flex-1 min-w-0 px-3 py-2.5 md:px-0 md:py-0.5 flex items-start gap-3">
                         {/* Mobile Channel Avatar */}
                         <div className="md:hidden pt-0.5 shrink-0">
                           <ChannelAvatar
@@ -785,11 +794,11 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <h3 className="text-[14.5px] md:text-[18px] font-medium md:font-semibold text-[#0B162C] dark:text-[#F2F7FF] line-clamp-2 leading-[1.35] md:leading-[1.3]">
+                          <h3 className="text-[14.5px] md:text-[17px] font-semibold text-[#0B162C] dark:text-[#F2F7FF] line-clamp-2 leading-[1.35] md:leading-[1.3]">
                             {video.title}
                           </h3>
 
-                          {/* Mobile combined metadata line (exact YouTube mobile format) */}
+                          {/* Mobile combined metadata line */}
                           <p className="md:hidden mt-1 text-[12px] text-[#55698B] dark:text-[#9AA8C2] line-clamp-1">
                             {video.channelName}
                             {video.viewsText ? ` · ${video.viewsText}` : ''}
@@ -815,7 +824,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                           </div>
                         </div>
 
-                        {/* Optional Bookmark Action */}
+                        {/* Liquid Glass Bookmark Action */}
                         {onToggleSave && (
                           <button
                             type="button"
@@ -824,16 +833,16 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
                               onToggleSave(video.id);
                             }}
                             aria-label={isSaved ? 'Bỏ lưu video' : 'Lưu video vào thư viện'}
-                            className={`w-10 h-10 -mr-1.5 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                            className={`w-9 h-9 rounded-full flex items-center justify-center transition-all active:scale-90 shrink-0 ${
                               isSaved
-                                ? 'text-[#2980FF] dark:text-[#66B2FF]'
-                                : 'text-[#55698B] dark:text-[#9AA8C2] hover:bg-[#0B162C]/8 dark:hover:bg-white/10'
+                                ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white border border-white/55 shadow-sm'
+                                : 'liquid-glass-orb text-[#4A5E82] dark:text-white/80 hover:brightness-110'
                             }`}
                           >
                             {isSaved ? (
-                              <BookmarkCheck className="w-[19px] h-[19px]" />
+                              <BookmarkCheck className="w-[17px] h-[17px]" />
                             ) : (
-                              <Bookmark className="w-[19px] h-[19px]" />
+                              <Bookmark className="w-[17px] h-[17px]" />
                             )}
                           </button>
                         )}

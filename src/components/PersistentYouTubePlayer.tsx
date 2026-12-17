@@ -6,7 +6,7 @@ import React, {
   forwardRef,
   useCallback,
 } from 'react';
-import { Volume2, VolumeX, Play, Minimize2 } from 'lucide-react';
+import { VolumeX, Play, Loader2 } from 'lucide-react';
 import type { FitMode, PlayerMode } from '../types/video';
 
 declare global {
@@ -49,6 +49,7 @@ interface YTPlayerInstance {
 export interface PersistentPlayerHandle {
   loadVideoFromGesture: (videoId: string) => void;
   seekBy: (seconds: number) => void;
+  seekTo: (seconds: number) => void;
   togglePlayPause: () => void;
   applySpeed: (rate: number) => void;
   applyAudioState: (muted: boolean, volume: number) => void;
@@ -65,9 +66,11 @@ interface PersistentYouTubePlayerProps {
   volume: number;
   userMuted: boolean;
   isMini?: boolean;
+  isLandscapeFullscreen?: boolean;
   liveZoomScale?: number | null;
   isGestureActive?: boolean;
   onPlayingChange?: (playing: boolean) => void;
+  onProgressChange?: (currentTime: number, duration: number) => void;
   onUserMutedChange: (muted: boolean) => void;
   onVideoEnded: () => void;
   onRateCapChange: (info: { effectiveRate: number; maxNativeRate: number }) => void;
@@ -75,7 +78,7 @@ interface PersistentYouTubePlayerProps {
 
 let ytApiPromise: Promise<void> | null = null;
 
-function loadYouTubeIframeAPI(): Promise<void> {
+export function preloadYouTubeIframeAPI(): Promise<void> {
   if (window.YT?.Player) return Promise.resolve();
   if (ytApiPromise) return ytApiPromise;
 
@@ -111,9 +114,11 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
       volume,
       userMuted,
       isMini = false,
+      isLandscapeFullscreen = false,
       liveZoomScale = null,
       isGestureActive = false,
       onPlayingChange,
+      onProgressChange,
       onUserMutedChange,
       onVideoEnded,
       onRateCapChange,
@@ -125,6 +130,9 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     const playerRef = useRef<YTPlayerInstance | null>(null);
     const isReadyRef = useRef(false);
     const audioUnlockedRef = useRef(false);
+    const forcedMutedByPolicyRef = useRef(false);
+    const autoplayTimerRef = useRef<number | null>(null);
+    const autoplayBlockedTimerRef = useRef<number | null>(null);
     const activeVideoIdRef = useRef(videoId);
 
     const playbackRateRef = useRef(playbackRate);
@@ -133,9 +141,11 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     const onVideoEndedRef = useRef(onVideoEnded);
     const onRateCapChangeRef = useRef(onRateCapChange);
     const onPlayingChangeRef = useRef(onPlayingChange);
+    const onProgressChangeRef = useRef(onProgressChange);
 
     const [playerReady, setPlayerReady] = useState(false);
     const [hasStarted, setHasStarted] = useState(false);
+    const [autoplayBlocked, setAutoplayBlocked] = useState(false);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isBrowserMuted, setIsBrowserMuted] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
@@ -147,6 +157,21 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     onVideoEndedRef.current = onVideoEnded;
     onRateCapChangeRef.current = onRateCapChange;
     onPlayingChangeRef.current = onPlayingChange;
+    onProgressChangeRef.current = onProgressChange;
+
+    const reportProgress = useCallback(() => {
+      const player = playerRef.current;
+      if (!player || !isReadyRef.current) return;
+      try {
+        const current = player.getCurrentTime?.() || 0;
+        const duration = player.getDuration?.() || 0;
+        if (Number.isFinite(current) && Number.isFinite(duration)) {
+          onProgressChangeRef.current?.(Math.max(0, current), Math.max(0, duration));
+        }
+      } catch {
+        // ignore player API race
+      }
+    }, []);
 
     const syncPlaybackRate = useCallback((desiredRate: number) => {
       const player = playerRef.current;
@@ -198,14 +223,17 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
         const currentRatio = rect.width / rect.height;
         const targetRatio = 16 / 9;
         const ratioDelta = Math.max(currentRatio / targetRatio, targetRatio / currentRatio);
-        setStageRatioScale(Math.max(1.2, Math.min(1.45, ratioDelta * 1.18)));
+        // Exact aspect-ratio fill without distorting or aggressively chopping 16:9 controls
+        setStageRatioScale(
+          ratioDelta > 1.04 ? Math.min(1.42, ratioDelta) : 1.12
+        );
       };
 
       computeScale();
       const observer = new ResizeObserver(computeScale);
       observer.observe(el);
       return () => observer.disconnect();
-    }, [playerMode, isFullscreen, isMini]);
+    }, [playerMode, isFullscreen, isLandscapeFullscreen, isMini]);
 
     useEffect(() => {
       const onFsChange = () => {
@@ -219,7 +247,18 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     useEffect(() => {
       let disposed = false;
 
-      loadYouTubeIframeAPI().then(() => {
+      const clearAutoplayTimers = () => {
+        if (autoplayTimerRef.current !== null) {
+          window.clearTimeout(autoplayTimerRef.current);
+          autoplayTimerRef.current = null;
+        }
+        if (autoplayBlockedTimerRef.current !== null) {
+          window.clearTimeout(autoplayBlockedTimerRef.current);
+          autoplayBlockedTimerRef.current = null;
+        }
+      };
+
+      preloadYouTubeIframeAPI().then(() => {
         if (disposed || !mountRef.current || !window.YT?.Player) return;
 
         mountRef.current.replaceChildren();
@@ -232,13 +271,15 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
           height: '100%',
           videoId: activeVideoIdRef.current,
           playerVars: {
-            autoplay: 0,
-            controls: 1,
+            autoplay: 1,
+            controls: 0,
+            disablekb: 1,
             playsinline: 1,
             rel: 0,
             modestbranding: 1,
             iv_load_policy: 3,
-            fs: 1,
+            cc_load_policy: 0,
+            fs: 0,
             enablejsapi: 1,
             origin: window.location.origin,
           },
@@ -258,6 +299,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
                 iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
               }
 
+              forcedMutedByPolicyRef.current = false;
               if (!userMutedRef.current) {
                 event.target.unMute();
                 event.target.setVolume(volumeRef.current);
@@ -266,6 +308,43 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
               }
 
               syncPlaybackRate(playbackRateRef.current);
+              reportProgress();
+
+              // Immediately start playback when entering a video
+              try {
+                event.target.playVideo();
+              } catch {
+                // ignore
+              }
+
+              // Graceful fallback if strict browser autoplay policy blocks unmuted start
+              clearAutoplayTimers();
+              autoplayTimerRef.current = window.setTimeout(() => {
+                if (disposed || !window.YT) return;
+                try {
+                  const st = event.target.getPlayerState?.();
+                  if (st !== window.YT.PlayerState.PLAYING && st !== window.YT.PlayerState.BUFFERING) {
+                    forcedMutedByPolicyRef.current = true;
+                    event.target.mute();
+                    setIsBrowserMuted(true);
+                    event.target.playVideo();
+                  }
+                } catch {
+                  // ignore
+                }
+              }, 850);
+
+              autoplayBlockedTimerRef.current = window.setTimeout(() => {
+                if (disposed || !window.YT) return;
+                try {
+                  const st = event.target.getPlayerState?.();
+                  if (st !== window.YT.PlayerState.PLAYING && st !== window.YT.PlayerState.BUFFERING) {
+                    setAutoplayBlocked(true);
+                  }
+                } catch {
+                  setAutoplayBlocked(true);
+                }
+              }, 2400);
             },
             onStateChange: (event: { data: number; target: YTPlayerInstance }) => {
               if (disposed || !window.YT) return;
@@ -273,26 +352,37 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
               const YTState = window.YT.PlayerState;
 
               if (state === YTState.PLAYING) {
+                clearAutoplayTimers();
                 setHasStarted(true);
+                setAutoplayBlocked(false);
                 setIsPlaying(true);
                 onPlayingChangeRef.current?.(true);
                 audioUnlockedRef.current = true;
 
-                if (!userMutedRef.current && event.target.isMuted?.()) {
+                if (!userMutedRef.current && !forcedMutedByPolicyRef.current && event.target.isMuted?.()) {
                   event.target.unMute();
                   event.target.setVolume(volumeRef.current);
                 }
                 setIsBrowserMuted(event.target.isMuted?.() ?? false);
                 syncPlaybackRate(playbackRateRef.current);
+                reportProgress();
               } else if (state === YTState.PAUSED) {
                 setIsPlaying(false);
                 onPlayingChangeRef.current?.(false);
+                reportProgress();
               } else if (state === YTState.ENDED) {
                 setIsPlaying(false);
                 onPlayingChangeRef.current?.(false);
+                reportProgress();
                 onVideoEndedRef.current();
               } else if (state === YTState.CUED) {
                 syncPlaybackRate(playbackRateRef.current);
+                reportProgress();
+                try {
+                  event.target.playVideo();
+                } catch {
+                  // ignore
+                }
               }
             },
           },
@@ -301,6 +391,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
 
       return () => {
         disposed = true;
+        clearAutoplayTimers();
         isReadyRef.current = false;
         try {
           playerRef.current?.destroy();
@@ -309,7 +400,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
         }
         playerRef.current = null;
       };
-    }, [syncPlaybackRate]);
+    }, [syncPlaybackRate, reportProgress]);
 
     useEffect(() => {
       if (activeVideoIdRef.current === videoId) return;
@@ -319,16 +410,14 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
       if (!player || !isReadyRef.current) return;
 
       try {
-        if (audioUnlockedRef.current) {
-          if (!userMutedRef.current) {
-            player.unMute();
-            player.setVolume(volumeRef.current);
-          }
-          player.loadVideoById({ videoId, startSeconds: 0 });
-          setHasStarted(true);
-        } else {
-          player.cueVideoById(videoId);
+        setAutoplayBlocked(false);
+        if (!userMutedRef.current && !forcedMutedByPolicyRef.current) {
+          player.unMute();
+          player.setVolume(volumeRef.current);
         }
+        player.loadVideoById({ videoId, startSeconds: 0 });
+        player.playVideo();
+        setHasStarted(true);
         syncPlaybackRate(playbackRateRef.current);
       } catch {
         // ignore
@@ -343,9 +432,20 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
       syncUnmuteAndVolume(userMuted, volume);
     }, [userMuted, volume, syncUnmuteAndVolume]);
 
+    // Lightweight timeline sync for NonePlay's external scrubber bar (no YouTube internal UI needed)
+    useEffect(() => {
+      if (!playerReady) return;
+      reportProgress();
+      if (!isPlaying) return;
+      const timer = window.setInterval(reportProgress, 400);
+      return () => window.clearInterval(timer);
+    }, [playerReady, isPlaying, videoId, reportProgress]);
+
     const handleStartUnmuted = useCallback(() => {
       const player = playerRef.current;
       audioUnlockedRef.current = true;
+      forcedMutedByPolicyRef.current = false;
+      setAutoplayBlocked(false);
       setHasStarted(true);
 
       if (!player || !isReadyRef.current) return;
@@ -364,6 +464,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
 
     const handleForceUnmute = useCallback(() => {
       audioUnlockedRef.current = true;
+      forcedMutedByPolicyRef.current = false;
       onUserMutedChange(false);
       syncUnmuteAndVolume(false, Math.max(10, volumeRef.current));
     }, [onUserMutedChange, syncUnmuteAndVolume]);
@@ -398,6 +499,19 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
             const duration = player.getDuration?.() || Number.MAX_SAFE_INTEGER;
             const next = Math.max(0, Math.min(duration, current + seconds));
             player.seekTo(next, true);
+            onProgressChangeRef.current?.(next, Number.isFinite(duration) ? duration : 0);
+          } catch {
+            // ignore
+          }
+        },
+        seekTo: (seconds: number) => {
+          const player = playerRef.current;
+          if (!player || !isReadyRef.current) return;
+          try {
+            const duration = player.getDuration?.() || Number.MAX_SAFE_INTEGER;
+            const next = Math.max(0, Math.min(duration, seconds));
+            player.seekTo(next, true);
+            onProgressChangeRef.current?.(next, Number.isFinite(duration) ? duration : 0);
           } catch {
             // ignore
           }
@@ -410,6 +524,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
             if (isPlaying) {
               player.pauseVideo();
             } else {
+              setHasStarted(true);
               if (!userMutedRef.current) {
                 player.unMute();
                 player.setVolume(Math.max(1, volumeRef.current));
@@ -446,15 +561,17 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     return (
       <div
         ref={stageRef}
-        className={`relative bg-black overflow-hidden select-none w-full aspect-video ${
-          isFullscreen ? 'w-screen h-screen' : ''
+        className={`relative bg-black overflow-hidden select-none ${
+          isFullscreen
+            ? 'w-screen h-screen'
+            : isLandscapeFullscreen
+              ? 'w-full h-full flex items-center justify-center'
+              : 'w-full aspect-video'
         }`}
       >
-        {/* Scaled Inner Stage: 1:1 finger tracking while dragging/pinching, lively spring bounce on release */}
+        {/* Scaled Inner Stage: iframe is pointer-events-none so YouTube hover/pause chrome NEVER clutters the video */}
         <div
-          className={`absolute inset-0 w-full h-full will-change-transform ${
-            isMini ? 'pointer-events-none' : ''
-          }`}
+          className="absolute inset-0 w-full h-full will-change-transform pointer-events-none"
           style={{
             transform: `scale(${appliedScale})`,
             transformOrigin: 'center center',
@@ -466,17 +583,17 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
         >
           <div
             ref={mountRef}
-            className="relative w-full h-full [&_iframe]:absolute [&_iframe]:inset-0 [&_iframe]:w-full [&_iframe]:h-full [&_iframe]:border-0"
+            className="relative w-full h-full pointer-events-none [&_iframe]:pointer-events-none [&_iframe]:absolute [&_iframe]:inset-0 [&_iframe]:w-full [&_iframe]:h-full [&_iframe]:border-0"
           />
         </div>
 
-        {/* Clean Crisp Thumbnail Mask on Mini-Player when paused/unstarted so huge YouTube icons never clutter the tiny preview */}
-        {isMini && (!hasStarted || !isPlaying) && (
+        {/* Clean Crisp Thumbnail Mask on Mini-Player only before initial start */}
+        {isMini && !hasStarted && (
           <img
             src={thumbnail}
             alt={title}
             referrerPolicy="no-referrer"
-            className="pointer-events-none absolute inset-0 z-10 w-full h-full object-cover scale-[1.18]"
+            className="pointer-events-none absolute inset-0 z-10 w-full h-full object-cover"
           />
         )}
 
@@ -485,77 +602,58 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
           <div className="absolute inset-0 z-30 bg-transparent touch-none" aria-hidden="true" />
         )}
 
-        {/* Initial Play-with-Audio Cover */}
+        {/* Subtle Auto-Starting Cover (only shows spinner while buffering initial frame, or Play button if browser strictly blocked autoplay) */}
         {!hasStarted && !isMini && (
           <button
             type="button"
             onClick={handleStartUnmuted}
             aria-label={`Phát có tiếng: ${title}`}
-            className="group absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="group absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/35 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
           >
             <img
               src={thumbnail}
               alt={title}
               referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover scale-[1.16]"
+              className="absolute inset-0 w-full h-full object-cover"
               style={{
-                transform: `scale(${appliedScale * 1.12})`,
+                transform: `scale(${appliedScale})`,
                 transition:
                   liveZoomScale !== null
                     ? 'none'
                     : 'transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1)',
               }}
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/25" />
+            <div className="absolute inset-0 bg-black/45" />
 
-            <div className="relative z-10 flex flex-col items-center gap-3">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] border border-white/50 text-white flex items-center justify-center shadow-xl shadow-blue-950/60 group-hover:brightness-110 group-active:scale-95 transition-all">
-                <Play className="w-7 h-7 fill-white translate-x-0.5" />
-              </div>
-              <span className="liquid-glass-hud px-3.5 py-1.5 rounded-full text-xs font-medium text-white">
-                {playerReady ? 'Chạm để phát có tiếng • Vuốt lên phóng to • Giữ 2x' : 'Đang chuẩn bị trình phát...'}
-              </span>
+            <div className="relative z-10 flex flex-col items-center gap-2.5">
+              {autoplayBlocked ? (
+                <>
+                  <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#339BFF] to-[#0A39D6] border border-white/50 text-white flex items-center justify-center shadow-xl shadow-blue-950/60 group-hover:brightness-110 group-active:scale-95 transition-all">
+                    <Play className="w-6 h-6 fill-white translate-x-0.5" />
+                  </div>
+                  <span className="liquid-glass-hud px-3 py-1 rounded-full text-xs font-medium text-white">
+                    Chạm để phát
+                  </span>
+                </>
+              ) : (
+                <div className="liquid-glass-hud w-11 h-11 rounded-full text-[#38D4FF] flex items-center justify-center">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                </div>
+              )}
             </div>
           </button>
         )}
 
-        {/* Compact Unmute Button only if muted */}
+        {/* Compact Unmute Fallback ONLY if browser forced mute */}
         {hasStarted && !isMini && (isBrowserMuted || userMuted) && (
           <button
             type="button"
             onClick={handleForceUnmute}
-            className="absolute top-3 left-3 z-20 min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0B1120]/85 hover:bg-[#142038] backdrop-blur-md border border-blue-400/30 text-white text-xs font-semibold flex items-center gap-2 shadow-lg transition-all active:scale-95"
+            className="liquid-glass-hud absolute top-3 left-3 z-30 min-h-[38px] px-3.5 py-1.5 rounded-full text-white text-xs font-semibold flex items-center gap-2 transition-all active:scale-95"
           >
-            <VolumeX className="w-4 h-4 text-blue-400" />
+            <VolumeX className="w-4 h-4 text-[#38D4FF]" />
             <span>Bật tiếng ({volume}%)</span>
           </button>
-        )}
-
-        {/* Fullscreen Exit Button */}
-        {isFullscreen && (
-          <button
-            type="button"
-            onClick={() => document.exitFullscreen().catch(() => {})}
-            aria-label="Thoát toàn màn hình"
-            className="absolute top-4 right-4 z-20 min-w-[44px] min-h-[44px] rounded-xl bg-black/65 backdrop-blur-md text-white border border-white/15 flex items-center justify-center hover:bg-black/80"
-          >
-            <Minimize2 className="w-5 h-5" />
-          </button>
-        )}
-
-        {/* Active Speed Indicator */}
-        {hasStarted && !isMini && playbackRate !== 1 && (
-          <div className="pointer-events-none absolute top-3 right-3 z-10 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-sm text-[11px] font-mono font-semibold tabular-nums text-blue-200 border border-white/10">
-            {playbackRate.toFixed(playbackRate % 1 === 0 ? 1 : 2)}x
-          </div>
-        )}
-
-        {/* Fullscreen Volume Readout */}
-        {hasStarted && !isMini && !userMuted && !isBrowserMuted && isFullscreen && (
-          <div className="pointer-events-none absolute bottom-16 right-4 z-10 px-2.5 py-1 rounded-lg bg-black/60 text-xs text-slate-200 flex items-center gap-1.5">
-            <Volume2 className="w-3.5 h-3.5 text-blue-400" />
-            <span className="font-mono tabular-nums">{volume}%</span>
-          </div>
         )}
       </div>
     );
