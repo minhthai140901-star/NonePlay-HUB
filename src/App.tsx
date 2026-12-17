@@ -1357,6 +1357,8 @@ export default function App() {
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSelectVideo={handleSelectVideo}
+        savedIds={savedIds}
+        onToggleSave={handleToggleSave}
       />
 
       {/* Subtle Floating Toast */}

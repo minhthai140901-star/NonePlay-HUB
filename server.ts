@@ -610,6 +610,43 @@ async function startServer() {
     res.json({ results, directMatch: false });
   });
 
+  app.get('/api/youtube/suggest', async (req, res) => {
+    const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!rawQ || rawQ.length > 100) {
+      res.json({ suggestions: [] });
+      return;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const url = `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=vi&q=${encodeURIComponent(rawQ)}`;
+      const upstream = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; NonePlay/1.0)',
+          Accept: 'application/json',
+        },
+      });
+      clearTimeout(timer);
+
+      if (!upstream.ok) {
+        res.json({ suggestions: [] });
+        return;
+      }
+
+      const data = await upstream.json();
+      const rawList = Array.isArray(data) && Array.isArray(data[1]) ? data[1] : [];
+      const suggestions = rawList
+        .filter((item: unknown): item is string => typeof item === 'string' && item.trim().length > 0)
+        .slice(0, 10);
+
+      res.json({ suggestions });
+    } catch {
+      res.json({ suggestions: [] });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

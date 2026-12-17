@@ -1,5 +1,19 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Search, Link2, X, Loader2, Play, AlertCircle } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpLeft,
+  Search,
+  History,
+  X,
+  Mic,
+  MicOff,
+  Link2,
+  Bookmark,
+  BookmarkCheck,
+  AlertCircle,
+  Play,
+  RotateCcw,
+} from 'lucide-react';
 import type { VideoItem } from '../types/video';
 import { ChannelAvatar } from './ChannelAvatar';
 
@@ -7,231 +21,830 @@ interface SearchOverlayProps {
   open: boolean;
   onClose: () => void;
   onSelectVideo: (video: VideoItem) => void;
+  savedIds?: string[];
+  onToggleSave?: (videoId: string) => void;
+}
+
+type ResultFilter = 'all' | 'video' | 'live' | 'long' | 'short';
+
+const RECENT_STORAGE_KEY = 'noneplay_recent_searches_v1';
+
+const DEFAULT_TRENDING_QUERIES = [
+  'MixiGaming restream',
+  'Lofi chill học bài không lời',
+  'Nhạc trẻ acoustic thư giãn',
+  '4K HDR Nature relaxation',
+  'Podcast phát triển bản thân',
+  'Công nghệ AI mới nhất',
+  'Nhạc Việt chill 2025',
+  'Trực tiếp tin tức hôm nay',
+];
+
+function isYouTubeLink(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(t) && !/\s/.test(t)) return false;
+  return /(?:youtube\.com\/(?:watch|shorts|live|embed)|youtu\.be\/)/i.test(t);
+}
+
+function parseDurationSeconds(durationText?: string): number | null {
+  if (!durationText) return null;
+  const clean = durationText.trim().toLowerCase();
+  if (!clean || clean === 'live' || clean.includes('trực tiếp')) return null;
+  const parts = clean.split(':').map((p) => Number.parseInt(p, 10));
+  if (parts.some((n) => Number.isNaN(n))) return null;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return null;
+}
+
+function isLiveVideo(video: VideoItem): boolean {
+  const dur = (video.durationText || '').toLowerCase();
+  const pub = (video.publishedText || '').toLowerCase();
+  return dur.includes('live') || dur.includes('trực tiếp') || pub.includes('đang phát') || pub.includes('trực tiếp');
+}
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+    if (!raw) return ['MixiGaming restream', 'Lofi chill học bài'];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 12);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+function saveRecentSearches(items: string[]) {
+  try {
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(items.slice(0, 12)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  0: SpeechRecognitionAlternativeLike;
+  isFinal: boolean;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
 export const SearchOverlay: React.FC<SearchOverlayProps> = ({
   open,
   onClose,
   onSelectVideo,
+  savedIds = [],
+  onToggleSave,
 }) => {
   const [query, setQuery] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
+  const [mode, setMode] = useState<'suggest' | 'results'>('suggest');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<VideoItem[]>([]);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<ResultFilter>('all');
+
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
+  const [remoteSuggestions, setRemoteSuggestions] = useState<string[]>([]);
+  const [isListening, setIsListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
+  // Focus input when overlay opens
   useEffect(() => {
-    if (open) {
-      window.setTimeout(() => inputRef.current?.focus(), 80);
+    if (!open) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
     }
-  }, [open]);
+    if (mode === 'suggest') {
+      const id = window.setTimeout(() => inputRef.current?.focus(), 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [open, mode]);
 
-  if (!open) return null;
+  // Escape key closes search cleanly
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Live YouTube autocomplete suggestions (debounced)
+  useEffect(() => {
+    if (!open || mode !== 'suggest') return;
     const trimmed = query.trim();
-    if (!trimmed) return;
+    if (!trimmed || isYouTubeLink(trimmed)) {
+      setRemoteSuggestions([]);
+      return;
+    }
 
-    setLoading(true);
-    setError(null);
-    setHasSearched(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const resp = await fetch(`/api/youtube/suggest?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal,
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (Array.isArray(data?.suggestions)) {
+          setRemoteSuggestions(data.suggestions);
+        }
+      } catch {
+        // Ignore abort / network errors silently
+      }
+    }, 140);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, mode, query]);
+
+  const recordRecent = useCallback((term: string) => {
+    const clean = term.trim();
+    if (!clean || isYouTubeLink(clean)) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 12);
+      saveRecentSearches(next);
+      return next;
+    });
+  }, []);
+
+  const removeRecent = useCallback((term: string) => {
+    setRecentSearches((prev) => {
+      const next = prev.filter((item) => item !== term);
+      saveRecentSearches(next);
+      return next;
+    });
+  }, []);
+
+  const clearAllRecent = useCallback(() => {
+    setRecentSearches([]);
+    saveRecentSearches([]);
+  }, []);
+
+  const executeSearch = useCallback(
+    async (rawTerm: string) => {
+      const trimmed = rawTerm.trim();
+      if (!trimmed) return;
+
+      setQuery(trimmed);
+      setSubmittedQuery(trimmed);
+      setMode('results');
+      setActiveFilter('all');
+      setLoading(true);
+      setError(null);
+      setVoiceNotice(null);
+      inputRef.current?.blur();
+      recordRecent(trimmed);
+
+      try {
+        const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(trimmed)}`);
+        const data = await resp.json();
+
+        if (!resp.ok) {
+          setError(data?.error || 'Không thể tìm kiếm lúc này. Vui lòng thử lại.');
+          setResults([]);
+          return;
+        }
+
+        const list: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
+        if (data?.directMatch && list.length === 1) {
+          onSelectVideo(list[0]);
+          onClose();
+          return;
+        }
+
+        setResults(list);
+        if (list.length === 0) {
+          setError('Không tìm thấy video phù hợp. Hãy thử từ khóa khác hoặc dán trực tiếp link YouTube.');
+        }
+      } catch {
+        setError('Lỗi kết nối máy chủ tìm kiếm. Vui lòng thử lại.');
+        setResults([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onClose, onSelectVideo, recordRecent]
+  );
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    executeSearch(query);
+  };
+
+  const handleVoiceToggle = () => {
+    setVoiceNotice(null);
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechCtor = getSpeechRecognitionCtor();
+    if (!SpeechCtor) {
+      setVoiceNotice('Trình duyệt hiện tại không hỗ trợ tìm kiếm bằng giọng nói.');
+      return;
+    }
 
     try {
-      const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(trimmed)}`);
-      const data = await resp.json();
+      const recognition = new SpeechCtor();
+      recognition.lang = 'vi-VN';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
 
-      if (!resp.ok) {
-        setError(data?.error || 'Không thể tìm kiếm lúc này. Vui lòng thử lại.');
-        setResults([]);
-        return;
-      }
+      recognition.onresult = (event) => {
+        const latest = event.results[event.results.length - 1];
+        const transcript = latest?.[0]?.transcript?.trim() || '';
+        if (transcript) {
+          setQuery(transcript);
+          setMode('suggest');
+          if (latest.isFinal) {
+            setIsListening(false);
+            executeSearch(transcript);
+          }
+        }
+      };
 
-      const list: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
-      if (data?.directMatch && list.length === 1) {
-        onSelectVideo(list[0]);
-        onClose();
-        return;
-      }
+      recognition.onerror = () => {
+        setIsListening(false);
+        setVoiceNotice('Không nghe rõ giọng nói hoặc chưa cấp quyền micro.');
+      };
 
-      setResults(list);
-      if (list.length === 0) {
-        setError('Không tìm thấy video phù hợp. Hãy thử từ khóa khác hoặc dán trực tiếp link YouTube.');
-      }
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
     } catch {
-      setError('Lỗi kết nối máy chủ tìm kiếm. Vui lòng thử lại.');
-      setResults([]);
-    } finally {
-      setLoading(false);
+      setIsListening(false);
+      setVoiceNotice('Không thể khởi động micro trên thiết bị này.');
     }
   };
 
-  const quickQueries = ['MixiGaming restream', 'Lofi chill học bài', 'Nhạc Việt acoustic', '4K HDR Nature'];
+  const handleFillQuery = (text: string) => {
+    setQuery(text);
+    setMode('suggest');
+    window.setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.setSelectionRange(text.length, text.length);
+      }
+    }, 10);
+  };
+
+  const handleBack = () => {
+    if (mode === 'results' && results.length > 0 && document.activeElement === inputRef.current) {
+      inputRef.current?.blur();
+      return;
+    }
+    onClose();
+  };
+
+  // Merge recent matches + remote YouTube suggestions + local fallback suggestions
+  const suggestionRows = useMemo(() => {
+    const trimmed = query.trim();
+    const lower = trimmed.toLowerCase();
+    const seen = new Set<string>();
+    const rows: Array<{ text: string; type: 'history' | 'suggest' }> = [];
+
+    if (!trimmed) {
+      for (const item of recentSearches) {
+        const key = item.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          rows.push({ text: item, type: 'history' });
+        }
+      }
+      for (const trend of DEFAULT_TRENDING_QUERIES) {
+        const key = trend.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          rows.push({ text: trend, type: 'suggest' });
+        }
+      }
+      return rows.slice(0, 14);
+    }
+
+    // Matching recent searches first (exact YouTube behavior)
+    for (const item of recentSearches) {
+      const key = item.toLowerCase();
+      if (key.includes(lower) && !seen.has(key)) {
+        seen.add(key);
+        rows.push({ text: item, type: 'history' });
+      }
+    }
+
+    // Live YouTube autocomplete results
+    for (const item of remoteSuggestions) {
+      const key = item.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        rows.push({ text: item, type: 'suggest' });
+      }
+    }
+
+    // Local matching fallback if remote suggestions haven't arrived
+    if (rows.length < 6) {
+      for (const item of DEFAULT_TRENDING_QUERIES) {
+        const key = item.toLowerCase();
+        if (key.includes(lower) && !seen.has(key)) {
+          seen.add(key);
+          rows.push({ text: item, type: 'suggest' });
+        }
+      }
+    }
+
+    return rows.slice(0, 12);
+  }, [query, recentSearches, remoteSuggestions]);
+
+  // Filter search results client-side
+  const filteredResults = useMemo(() => {
+    if (activeFilter === 'all') return results;
+    return results.filter((video) => {
+      const live = isLiveVideo(video);
+      const secs = parseDurationSeconds(video.durationText);
+      if (activeFilter === 'live') return live;
+      if (activeFilter === 'video') return !live;
+      if (activeFilter === 'long') return !live && secs !== null && secs >= 20 * 60;
+      if (activeFilter === 'short') return !live && secs !== null && secs <= 10 * 60;
+      return true;
+    });
+  }, [results, activeFilter]);
+
+  if (!open) return null;
+
+  const trimmedQuery = query.trim();
+  const pastedUrl = isYouTubeLink(trimmedQuery);
+
+  const filterOptions: Array<{ id: ResultFilter; label: string }> = [
+    { id: 'all', label: 'Tất cả' },
+    { id: 'video', label: 'Video' },
+    { id: 'live', label: 'Trực tiếp' },
+    { id: 'long', label: 'Trên 20 phút' },
+    { id: 'short', label: 'Dưới 10 phút' },
+  ];
+
+  const renderHighlightedSuggestion = (text: string) => {
+    if (!trimmedQuery) return <span className="font-normal">{text}</span>;
+    const idx = text.toLowerCase().indexOf(trimmedQuery.toLowerCase());
+    if (idx !== 0) {
+      return <span className="font-medium">{text}</span>;
+    }
+    const prefix = text.slice(0, trimmedQuery.length);
+    const suffix = text.slice(trimmedQuery.length);
+    return (
+      <>
+        <span className="font-normal">{prefix}</span>
+        <span className="font-semibold">{suffix}</span>
+      </>
+    );
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex flex-col bg-[#EFF5FE] dark:bg-[#090B10] text-[#0B162C] dark:text-[#F2F7FF]"
       role="dialog"
       aria-modal="true"
-      aria-label="Tìm kiếm hoặc dán liên kết YouTube"
-      onClick={onClose}
+      aria-label="Tìm kiếm trên NonePlay"
     >
-      <div
-        className="w-full max-w-2xl bg-[#0D1527] border-t md:border border-slate-700/50 rounded-t-3xl md:rounded-3xl p-5 shadow-2xl shadow-black/75 max-h-[86vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="w-10 h-1.5 rounded-full bg-slate-600/70 mx-auto mb-4 md:hidden" />
-
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
-              <Search className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="font-display text-base font-semibold text-white">
-                Tìm kiếm hoặc dán link YouTube
-              </h2>
-              <p className="text-xs text-slate-400">
-                Tự động lấy tiêu đề, lượt xem và logo kênh YouTube thật
-              </p>
-            </div>
-          </div>
-
+      {/* ==================== YOUTUBE-STYLE TOP SEARCH BAR ==================== */}
+      <header className="shrink-0 pt-[env(safe-area-inset-top)] bg-[#EFF5FE]/95 dark:bg-[#090B10]/95 backdrop-blur-md border-b border-[#0B162C]/8 dark:border-white/8">
+        <div className="max-w-5xl mx-auto h-[56px] px-1.5 sm:px-3 flex items-center gap-1.5 sm:gap-2.5">
+          {/* Left Back Button */}
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Đóng tìm kiếm"
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-[#15223D] hover:bg-[#1D2D50] border border-slate-700/50 text-slate-300 flex items-center justify-center"
+            onClick={handleBack}
+            aria-label="Quay lại"
+            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#0B162C] dark:text-[#F2F7FF] hover:bg-[#0B162C]/8 dark:hover:bg-white/10 active:scale-95 transition-all shrink-0"
           >
-            <X className="w-5 h-5" />
+            <ArrowLeft className="w-[22px] h-[22px]" />
           </button>
-        </div>
 
-        {/* Search / URL input */}
-        <form onSubmit={handleSubmit} className="flex items-center gap-2 mb-3">
-          <div className="relative flex-1">
-            <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          {/* Center Capsule Search Bar */}
+          <form
+            onSubmit={handleFormSubmit}
+            className="flex-1 min-w-0 flex items-center h-[40px] rounded-full bg-[#DCE8FB]/85 dark:bg-[#1A1F2B] border border-transparent focus-within:border-[#2980FF]/55 dark:focus-within:border-[#339BFF]/55 pl-3.5 pr-1 transition-colors"
+          >
+            <Search className="hidden sm:block w-4 h-4 text-[#5A6D90] dark:text-[#8A98B3] mr-2.5 shrink-0" />
             <input
               ref={inputRef}
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Dán link youtube.com/watch?v=... hoặc gõ tên video, kênh..."
-              className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#111C33] border border-slate-700/60 focus:border-blue-500 focus:outline-none text-sm text-white placeholder:text-slate-500"
+              onFocus={() => {
+                if (mode === 'results') {
+                  setMode('suggest');
+                }
+              }}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (mode !== 'suggest') setMode('suggest');
+              }}
+              placeholder="Tìm kiếm trên NonePlay"
+              enterKeyHint="search"
+              autoComplete="off"
+              spellCheck={false}
+              className="flex-1 min-w-0 bg-transparent text-[15px] leading-none text-[#0B162C] dark:text-[#F2F7FF] placeholder:text-[#5C7093] dark:placeholder:text-[#8694AE] focus:outline-none"
             />
-          </div>
-          <button
-            type="submit"
-            disabled={loading || !query.trim()}
-            className="min-h-[46px] px-4 rounded-xl bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 disabled:opacity-50 text-sm font-semibold text-white flex items-center gap-2 whitespace-nowrap shrink-0 transition-all active:scale-95"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-            <span>Tìm / Mở</span>
-          </button>
-        </form>
 
-        {/* Quick Search Chips (interactive buttons) */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3">
-          {quickQueries.map((item) => (
+            {query.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setMode('suggest');
+                  setError(null);
+                  window.setTimeout(() => inputRef.current?.focus(), 10);
+                }}
+                aria-label="Xóa từ khóa"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[#4A5E82] dark:text-[#A3B1CA] hover:bg-[#0B162C]/10 dark:hover:bg-white/10 transition-colors shrink-0"
+              >
+                <X className="w-[18px] h-[18px]" />
+              </button>
+            )}
+
+            {/* Desktop inline Search submit icon (mirrors YouTube desktop search bar) */}
             <button
-              key={item}
+              type="submit"
+              aria-label="Tìm kiếm"
+              className="hidden sm:flex w-9 h-8 rounded-full items-center justify-center text-[#0B162C] dark:text-[#E5EEFF] hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0 ml-0.5"
+            >
+              <Search className="w-[18px] h-[18px]" />
+            </button>
+          </form>
+
+          {/* Right Voice Search Button (YouTube circular mic button) */}
+          <button
+            type="button"
+            onClick={handleVoiceToggle}
+            aria-label={isListening ? 'Dừng tìm kiếm giọng nói' : 'Tìm kiếm bằng giọng nói'}
+            className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center transition-all active:scale-95 shrink-0 ${
+              isListening
+                ? 'bg-[#2980FF] text-white shadow-md shadow-[#2980FF]/40'
+                : 'bg-[#DCE8FB]/85 dark:bg-[#1A1F2B] text-[#0B162C] dark:text-[#F2F7FF] hover:bg-[#CEE0FA] dark:hover:bg-[#242B3B]'
+            }`}
+          >
+            {isListening ? <MicOff className="w-[19px] h-[19px]" /> : <Mic className="w-[19px] h-[19px]" />}
+          </button>
+        </div>
+
+        {/* Voice listening status strip */}
+        {(isListening || voiceNotice) && (
+          <div className="max-w-5xl mx-auto px-4 pb-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className={isListening ? 'text-[#2980FF] dark:text-[#66B2FF] font-medium' : 'text-[#5A6D90] dark:text-[#9AA8C2]'}>
+              {isListening ? 'Đang nghe... hãy nói tên video hoặc kênh bạn muốn tìm' : voiceNotice}
+            </span>
+            <button
               type="button"
               onClick={() => {
-                setQuery(item);
-                inputRef.current?.focus();
+                recognitionRef.current?.stop();
+                setIsListening(false);
+                setVoiceNotice(null);
               }}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#142038] hover:bg-[#1B2B4B] border border-slate-700/50 text-xs font-medium text-slate-300 whitespace-nowrap shrink-0 transition-colors"
+              className="text-[#5A6D90] dark:text-[#9AA8C2] hover:text-[#0B162C] dark:hover:text-white font-medium whitespace-nowrap shrink-0"
             >
-              {item}
+              Đóng
             </button>
-          ))}
-        </div>
+          </div>
+        )}
 
-        {/* Results */}
-        <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-          {error && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-red-950/40 border border-red-500/30 p-3.5 text-xs text-red-200">
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {loading && (
-            <div className="space-y-3 py-2">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="flex gap-3 p-2.5 rounded-2xl bg-[#111C33] animate-pulse">
-                  <div className="w-36 aspect-video rounded-xl bg-slate-800 shrink-0" />
-                  <div className="flex-1 space-y-2 py-1">
-                    <div className="h-4 bg-slate-800 rounded w-5/6" />
-                    <div className="h-3 bg-slate-800 rounded w-1/2" />
-                    <div className="h-3 bg-slate-800 rounded w-1/3" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!loading && results.length > 0 && (
-            <div className="space-y-2">
-              {results.map((video) => (
+        {/* ==================== YOUTUBE FILTER CHIPS (RESULTS MODE) ==================== */}
+        {mode === 'results' && !loading && results.length > 0 && (
+          <div className="max-w-5xl mx-auto px-3 pb-2.5 pt-0.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            {filterOptions.map((chip) => {
+              const active = activeFilter === chip.id;
+              return (
                 <button
-                  key={video.id}
+                  key={chip.id}
                   type="button"
-                  onClick={() => {
-                    onSelectVideo(video);
-                    onClose();
-                  }}
-                  className="w-full text-left flex items-start gap-3 p-2.5 rounded-2xl bg-[#111C33] hover:bg-[#172645] border border-slate-700/35 transition-colors group"
+                  onClick={() => setActiveFilter(chip.id)}
+                  className={`h-8 px-3 rounded-lg text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[#0B162C] text-white dark:bg-[#F2F7FF] dark:text-[#090B10]'
+                      : 'bg-[#DCE8FB]/80 text-[#1D2D4C] hover:bg-[#CEE0FA] dark:bg-[#1A1F2B] dark:text-[#E2ECFF] dark:hover:bg-[#252C3D]'
+                  }`}
                 >
-                  <div className="relative w-36 sm:w-40 aspect-video rounded-xl overflow-hidden bg-black shrink-0">
-                    <img
-                      src={video.thumbnail}
-                      alt={video.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    {video.durationText && (
-                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-mono tabular-nums text-white">
-                        {video.durationText}
-                      </span>
-                    )}
-                    <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <Play className="w-7 h-7 text-white fill-white" />
-                    </div>
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-slate-100 line-clamp-2 leading-snug mb-1.5">
-                      {video.title}
-                    </p>
-                    <div className="flex items-center gap-2 mb-1">
-                      <ChannelAvatar
-                        channelName={video.channelName}
-                        avatarUrl={video.channelAvatar}
-                        size="sm"
-                      />
-                      <span className="text-xs font-medium text-slate-300 truncate">
-                        {video.channelName}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 truncate">
-                      {video.viewsText}
-                      {video.publishedText ? ` • ${video.publishedText}` : ''}
-                    </p>
-                  </div>
+                  {chip.label}
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
+        )}
+      </header>
 
-          {!loading && !hasSearched && (
-            <div className="py-8 text-center text-xs text-slate-400">
-              Dán liên kết video YouTube bất kỳ để mở phát ngay có tiếng, hoặc nhập từ khóa để tìm
-              kiếm trực tiếp.
-            </div>
-          )}
-        </div>
+      {/* ==================== MAIN SCROLLABLE CONTENT ==================== */}
+      <div className="flex-1 overflow-y-auto overscroll-contain pb-[max(20px,env(safe-area-inset-bottom))]">
+        {/* -------------------- MODE 1: YOUTUBE SUGGESTIONS & RECENT HISTORY -------------------- */}
+        {mode === 'suggest' && (
+          <div className="max-w-3xl mx-auto py-1">
+            {/* Instant 1-tap open if user pasted a YouTube link */}
+            {pastedUrl && (
+              <button
+                type="button"
+                onClick={() => executeSearch(trimmedQuery)}
+                className="w-full min-h-[54px] px-4 py-2.5 flex items-center gap-3.5 text-left hover:bg-[#0B162C]/5 dark:hover:bg-white/6 border-b border-[#0B162C]/6 dark:border-white/6 transition-colors"
+              >
+                <div className="w-9 h-9 rounded-full bg-[#2980FF]/14 dark:bg-[#2980FF]/22 text-[#1967D2] dark:text-[#66B2FF] flex items-center justify-center shrink-0">
+                  <Link2 className="w-[18px] h-[18px]" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[14px] font-semibold text-[#0B162C] dark:text-[#F2F7FF] truncate">
+                    Mở ngay video từ liên kết đã dán
+                  </p>
+                  <p className="text-xs text-[#5A6D90] dark:text-[#8E9CB6] truncate">{trimmedQuery}</p>
+                </div>
+                <Play className="w-4 h-4 text-[#2980FF] dark:text-[#66B2FF] shrink-0" />
+              </button>
+            )}
+
+            {/* Direct search row when user typed text */}
+            {trimmedQuery && !pastedUrl && (
+              <button
+                type="button"
+                onClick={() => executeSearch(trimmedQuery)}
+                className="w-full min-h-[48px] px-3.5 sm:px-4 flex items-center gap-4 text-left hover:bg-[#0B162C]/5 dark:hover:bg-white/6 transition-colors"
+              >
+                <Search className="w-[19px] h-[19px] text-[#2980FF] dark:text-[#66B2FF] shrink-0 ml-1" />
+                <span className="flex-1 min-w-0 text-[15px] font-medium text-[#0B162C] dark:text-[#F2F7FF] truncate">
+                  {trimmedQuery}
+                </span>
+                <span className="text-xs font-medium text-[#2980FF] dark:text-[#66B2FF] pr-1 whitespace-nowrap shrink-0">
+                  Tìm ngay
+                </span>
+              </button>
+            )}
+
+            {/* Clear history row (only when input is empty and history exists) */}
+            {!trimmedQuery && recentSearches.length > 0 && (
+              <div className="flex items-center justify-between px-4 pt-2.5 pb-1">
+                <span className="text-xs font-medium text-[#5A6D90] dark:text-[#8E9CB6]">
+                  Tìm kiếm gần đây
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAllRecent}
+                  className="text-xs font-medium text-[#1D6CE0] dark:text-[#66B2FF] hover:underline px-1.5 py-1"
+                >
+                  Xóa lịch sử
+                </button>
+              </div>
+            )}
+
+            {/* Suggestion / Recent History List (Exact YouTube row geometry) */}
+            <ul role="listbox" aria-label="Gợi ý tìm kiếm">
+              {suggestionRows.map((row) => (
+                <li
+                  key={`${row.type}-${row.text}`}
+                  className="flex items-center min-h-[48px] pl-3.5 sm:pl-4 pr-1 hover:bg-[#0B162C]/5 dark:hover:bg-white/6 transition-colors"
+                >
+                  <button
+                    type="button"
+                    onClick={() => executeSearch(row.text)}
+                    className="flex-1 min-w-0 min-h-[48px] flex items-center gap-4 text-left py-2"
+                  >
+                    {row.type === 'history' ? (
+                      <History className="w-[19px] h-[19px] text-[#55698B] dark:text-[#9AA8C2] shrink-0 ml-1" />
+                    ) : (
+                      <Search className="w-[19px] h-[19px] text-[#55698B] dark:text-[#9AA8C2] shrink-0 ml-1" />
+                    )}
+                    <span className="flex-1 min-w-0 text-[15px] text-[#0B162C] dark:text-[#F2F7FF] truncate">
+                      {renderHighlightedSuggestion(row.text)}
+                    </span>
+                  </button>
+
+                  {row.type === 'history' && !trimmedQuery && (
+                    <button
+                      type="button"
+                      onClick={() => removeRecent(row.text)}
+                      aria-label={`Xóa "${row.text}" khỏi lịch sử`}
+                      className="w-10 h-10 rounded-full flex items-center justify-center text-[#6C7F9F] dark:text-[#7E8CA6] hover:text-[#0B162C] dark:hover:text-white hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {/* Diagonal fill arrow (copies text into search input without submitting, identical to YouTube) */}
+                  <button
+                    type="button"
+                    onClick={() => handleFillQuery(row.text)}
+                    aria-label={`Điền "${row.text}" vào ô tìm kiếm`}
+                    className="w-11 h-11 rounded-full flex items-center justify-center text-[#55698B] dark:text-[#9AA8C2] hover:text-[#0B162C] dark:hover:text-white hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0"
+                  >
+                    <ArrowUpLeft className="w-[19px] h-[19px]" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* -------------------- MODE 2: YOUTUBE SEARCH RESULTS FEED -------------------- */}
+        {mode === 'results' && (
+          <div className="max-w-5xl mx-auto">
+            {/* Loading Skeletons (matches mobile vertical + desktop horizontal YouTube layout) */}
+            {loading && (
+              <div className="md:px-4 md:py-4 space-y-5 md:space-y-4">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="animate-pulse flex flex-col md:flex-row md:gap-4">
+                    <div className="w-full md:w-[320px] lg:w-[360px] aspect-video md:rounded-xl bg-[#D6E4FA] dark:bg-[#171C28] shrink-0" />
+                    <div className="flex-1 flex gap-3 px-3 pt-3 md:px-0 md:pt-1">
+                      <div className="w-9 h-9 rounded-full bg-[#D6E4FA] dark:bg-[#171C28] shrink-0 md:hidden" />
+                      <div className="flex-1 space-y-2.5">
+                        <div className="h-4 bg-[#D6E4FA] dark:bg-[#171C28] rounded w-11/12" />
+                        <div className="h-4 bg-[#D6E4FA] dark:bg-[#171C28] rounded w-3/5" />
+                        <div className="h-3 bg-[#D6E4FA] dark:bg-[#171C28] rounded w-2/5" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Error State */}
+            {!loading && error && (
+              <div className="px-6 py-16 text-center max-w-md mx-auto">
+                <div className="w-12 h-12 rounded-full bg-red-500/10 text-red-500 dark:text-red-400 flex items-center justify-center mx-auto mb-3">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                <p className="text-sm text-[#35496B] dark:text-[#B9C5DB] mb-4">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => executeSearch(submittedQuery || query)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#2980FF] hover:bg-[#1D6CE0] text-white text-sm font-medium transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Thử lại</span>
+                </button>
+              </div>
+            )}
+
+            {/* Empty after client-side filter */}
+            {!loading && !error && results.length > 0 && filteredResults.length === 0 && (
+              <div className="px-6 py-16 text-center max-w-md mx-auto">
+                <p className="text-sm text-[#4A5E82] dark:text-[#9AA8C2] mb-3">
+                  Không có video nào khớp với bộ lọc hiện tại.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveFilter('all')}
+                  className="px-4 py-2 rounded-full bg-[#DCE8FB] dark:bg-[#1A1F2B] text-[#0B162C] dark:text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+                >
+                  Xem tất cả kết quả ({results.length})
+                </button>
+              </div>
+            )}
+
+            {/* Results List: Edge-to-edge on mobile, horizontal YouTube rows on md+ */}
+            {!loading && !error && filteredResults.length > 0 && (
+              <div className="md:px-4 md:py-4 divide-y divide-transparent md:space-y-4">
+                {filteredResults.map((video) => {
+                  const isSaved = savedIds.includes(video.id);
+                  const live = isLiveVideo(video);
+
+                  return (
+                    <article
+                      key={video.id}
+                      className="group flex flex-col md:flex-row md:items-start md:gap-4 pb-5 md:pb-0 cursor-pointer"
+                      onClick={() => {
+                        onSelectVideo(video);
+                        onClose();
+                      }}
+                    >
+                      {/* 16:9 Thumbnail: Full-bleed mobile / Rounded 320-360px desktop */}
+                      <div className="relative w-full md:w-[320px] lg:w-[360px] aspect-video md:rounded-xl overflow-hidden bg-black shrink-0">
+                        <img
+                          src={video.thumbnail}
+                          alt={video.title}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
+                        {live ? (
+                          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-[#E11D48] text-[11px] font-semibold tracking-wide text-white">
+                            TRỰC TIẾP
+                          </span>
+                        ) : video.durationText ? (
+                          <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/82 text-[11px] font-mono font-medium tabular-nums text-white">
+                            {video.durationText}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {/* Metadata: YouTube mobile bottom row / YouTube desktop right column */}
+                      <div className="flex-1 min-w-0 px-3 pt-2.5 md:px-0 md:pt-0.5 flex items-start gap-3">
+                        {/* Mobile Channel Avatar */}
+                        <div className="md:hidden pt-0.5 shrink-0">
+                          <ChannelAvatar
+                            channelName={video.channelName}
+                            avatarUrl={video.channelAvatar}
+                            size="md"
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <h3 className="text-[14.5px] md:text-[18px] font-medium md:font-semibold text-[#0B162C] dark:text-[#F2F7FF] line-clamp-2 leading-[1.35] md:leading-[1.3]">
+                            {video.title}
+                          </h3>
+
+                          {/* Mobile combined metadata line (exact YouTube mobile format) */}
+                          <p className="md:hidden mt-1 text-[12px] text-[#55698B] dark:text-[#9AA8C2] line-clamp-1">
+                            {video.channelName}
+                            {video.viewsText ? ` · ${video.viewsText}` : ''}
+                            {video.publishedText ? ` · ${video.publishedText}` : ''}
+                          </p>
+
+                          {/* Desktop views/time line */}
+                          <p className="hidden md:block mt-1 text-[12.5px] text-[#55698B] dark:text-[#9AA8C2]">
+                            {video.viewsText}
+                            {video.publishedText ? ` · ${video.publishedText}` : ''}
+                          </p>
+
+                          {/* Desktop channel avatar + name row */}
+                          <div className="hidden md:flex items-center gap-2.5 mt-3">
+                            <ChannelAvatar
+                              channelName={video.channelName}
+                              avatarUrl={video.channelAvatar}
+                              size="sm"
+                            />
+                            <span className="text-[13px] font-medium text-[#44587A] dark:text-[#A9B7D0] truncate">
+                              {video.channelName}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Optional Bookmark Action */}
+                        {onToggleSave && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleSave(video.id);
+                            }}
+                            aria-label={isSaved ? 'Bỏ lưu video' : 'Lưu video vào thư viện'}
+                            className={`w-10 h-10 -mr-1.5 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                              isSaved
+                                ? 'text-[#2980FF] dark:text-[#66B2FF]'
+                                : 'text-[#55698B] dark:text-[#9AA8C2] hover:bg-[#0B162C]/8 dark:hover:bg-white/10'
+                            }`}
+                          >
+                            {isSaved ? (
+                              <BookmarkCheck className="w-[19px] h-[19px]" />
+                            ) : (
+                              <Bookmark className="w-[19px] h-[19px]" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
