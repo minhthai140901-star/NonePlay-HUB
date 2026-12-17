@@ -630,16 +630,12 @@ export default function App() {
               : '-translate-y-full opacity-0 pointer-events-none'
           }`}
         >
-          <button
-            type="button"
-            onClick={() => setActiveNav('home')}
-            className="flex items-center gap-2 sm:gap-2.5 focus-visible:outline-none active:scale-95 transition-transform"
-          >
+          <div className="flex items-center gap-2 sm:gap-2.5 select-none">
             <BrandMark className="w-7 h-7 sm:w-8 sm:h-8" />
             <span className="font-display text-[19px] sm:text-[21px] font-bold tracking-tight text-[#0B162C] dark:text-[#F2F7FF]">
               NonePlay
             </span>
-          </button>
+          </div>
 
           <div className="flex items-center gap-2">
             <GlassIconButton
@@ -708,8 +704,38 @@ export default function App() {
             onOpenEq={() => setEqOpen(true)}
             onOpenSleepTimer={() => setSleepTimerOpen(true)}
             onWebSearch={handleWebSearch}
-            onRefreshFeed={() => {
-              showToast('Đã làm mới danh sách kênh đăng ký');
+            onRefreshFeed={async () => {
+              const activeMeta = NONEPLAY_CATEGORIES.find((c) => c.id === category);
+              const refreshQuery =
+                activeNav === 'subscriptions'
+                  ? 'MixiGaming mới nhất'
+                  : activeMeta?.query || 'nhạc việt lofi chill';
+              try {
+                const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(refreshQuery)}`);
+                if (resp.ok) {
+                  const data = await resp.json();
+                  const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
+                  if (fetched.length > 0) {
+                    setVideos((prev) => {
+                      const existingMap = new Map(prev.map((p) => [p.id, p]));
+                      const freshTagged = fetched.map((item) => ({
+                        ...item,
+                        channelAvatar: item.channelAvatar || existingMap.get(item.id)?.channelAvatar || null,
+                        category: category,
+                      }));
+                      const freshIds = new Set(freshTagged.map((i) => i.id));
+                      return [...freshTagged, ...prev.filter((p) => !freshIds.has(p.id))];
+                    });
+                  }
+                }
+              } catch {
+                // ignore offline errors and still re-trigger avatar hydration
+              }
+              // Retry hydrating any video still missing a real channel avatar
+              videos.forEach((v) => {
+                if (!v.channelAvatar) hydratedIdsRef.current.delete(v.id);
+              });
+              setVideos((prev) => [...prev]);
             }}
           />
         </main>

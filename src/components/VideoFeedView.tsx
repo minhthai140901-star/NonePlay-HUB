@@ -14,7 +14,6 @@ import {
   Trash2,
   Globe,
   ExternalLink,
-  RefreshCw,
   CheckCircle2,
   Sparkles,
 } from 'lucide-react';
@@ -27,6 +26,7 @@ import {
 } from '../types/video';
 import { ChannelAvatar } from './ChannelAvatar';
 import { GlassIconButton } from './BrandMark';
+import { PullToRefresh } from './PullToRefresh';
 
 interface VideoFeedViewProps {
   activeNav: MainNavTab;
@@ -52,7 +52,7 @@ interface VideoFeedViewProps {
   onOpenEq: () => void;
   onOpenSleepTimer: () => void;
   onWebSearch: (query: string) => void;
-  onRefreshFeed: () => void;
+  onRefreshFeed: () => Promise<void> | void;
 }
 
 export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
@@ -215,7 +215,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
   // ==================== TAB 1: TRANG CHỦ (DiscoverScreen) ====================
   if (activeNav === 'home') {
     return (
-      <div className="w-full max-w-[1600px] mx-auto">
+      <PullToRefresh onRefresh={onRefreshFeed} className="w-full max-w-[1600px] mx-auto">
         {/* Pinned Category Filter Strip: glides cleanly to y=0 when Top Logo Bar hides on scroll down */}
         <div
           className={`sticky top-[50px] sm:top-[54px] z-20 bg-[#EFF5FE]/80 dark:bg-[#090B10]/76 backdrop-blur-2xl border-b border-[#B3CFF5]/35 dark:border-white/10 px-3 sm:px-4 md:px-6 py-2 will-change-transform transition-transform duration-250 ease-out ${
@@ -281,27 +281,19 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-y-2 sm:gap-x-4 md:gap-x-5 sm:gap-y-5 sm:px-4 md:px-6 pt-2 sm:pt-4 pb-6">
           {homeVideos.map(renderVideoCard)}
         </div>
-      </div>
+      </PullToRefresh>
     );
   }
 
   // ==================== TAB 2: ĐĂNG KÝ (SubscriptionsScreen) ====================
   if (activeNav === 'subscriptions') {
     return (
-      <div className="w-full max-w-[1600px] mx-auto pb-6">
+      <PullToRefresh onRefresh={onRefreshFeed} className="w-full max-w-[1600px] mx-auto pb-6">
         <div className="px-4 md:px-6 pt-4 pb-3 border-b border-[#B3CFF5]/40 dark:border-[#2D3A54]/35">
           <div className="flex items-center justify-between gap-3 mb-3">
             <h1 className="font-display text-lg font-bold text-[#0B162C] dark:text-[#F2F7FF]">
               Kênh đã đăng ký
             </h1>
-            <button
-              type="button"
-              onClick={onRefreshFeed}
-              className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#171C28] border border-[#B3CFF5] dark:border-[#2D3A54] text-xs font-semibold text-[#145CF0] dark:text-[#3B95FF] flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Làm mới</span>
-            </button>
           </div>
 
           {/* Horizontal Subscribed Channel Avatars Strip */}
@@ -359,7 +351,7 @@ export const VideoFeedView: React.FC<VideoFeedViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-y-2 sm:gap-x-4 md:gap-x-5 sm:gap-y-5 sm:px-4 md:px-6 pt-3">
           {subscriptionVideos.map(renderVideoCard)}
         </div>
-      </div>
+      </PullToRefresh>
     );
   }
 

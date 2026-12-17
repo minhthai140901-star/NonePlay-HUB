@@ -179,8 +179,6 @@ fun DiscoverScreen(
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onRefresh)
                         .padding(vertical = 2.dp, horizontal = 2.dp)
                 ) {
                     NonePlayGlassLogo(

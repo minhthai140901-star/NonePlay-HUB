@@ -206,14 +206,9 @@ export const DesktopNavigationRail: React.FC<FloatingGlassDockProps> = ({
       aria-label="Thanh điều hướng bên trái"
       className="hidden lg:flex flex-col items-center w-[84px] xl:w-[88px] shrink-0 sticky top-0 h-[100dvh] py-5 px-2 bg-[#FAFDFF]/90 dark:bg-[#10131B]/90 backdrop-blur-xl border-r border-[#B3CFF5]/60 dark:border-[#2D3A54]/50 z-30"
     >
-      <button
-        type="button"
-        onClick={() => onSelectNav('home')}
-        aria-label="Trang chủ NonePlay"
-        className="mb-6 active:scale-95 transition-transform"
-      >
+      <div className="mb-6 select-none" aria-hidden="true">
         <BrandMark className="w-11 h-11" />
-      </button>
+      </div>
 
       <div className="flex flex-col items-center gap-3 w-full flex-1">
         {DESKTOP_NAV_ITEMS.map((item) => {

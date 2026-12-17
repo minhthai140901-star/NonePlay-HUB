@@ -30,11 +30,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassSurfaceCard
 import com.example.ui.theme.FrostedSkyLight
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubscriptionsScreen(
     accountState: AccountUiState,
@@ -128,16 +130,6 @@ fun SubscriptionsScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (accountState.isSignedIn || accountState.hasYouTubeAccess || accountState.hasWebYouTubeSession) {
-                GlassIconButton(
-                    icon = Icons.Filled.Refresh,
-                    contentDescription = stringResource(R.string.action_refresh),
-                    onClick = onRefresh,
-                    tileSize = 34.dp,
-                    iconSize = 18.dp,
-                    modifier = Modifier.testTag("subscriptions_refresh_button")
                 )
             }
         }
@@ -344,7 +336,14 @@ fun SubscriptionsScreen(
             }
         }
 
-        when (accountState.selectedFilter) {
+        PullToRefreshBox(
+            isRefreshing = accountState.isLoadingData || accountState.isLoadingChannelFeed,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            when (accountState.selectedFilter) {
             SubscriptionFilter.FEED -> {
                 if (accountState.isLoadingChannelFeed) {
                     LinearProgressIndicator(
@@ -419,6 +418,7 @@ fun SubscriptionsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
