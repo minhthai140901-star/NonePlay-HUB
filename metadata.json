@@ -1,0 +1,6 @@
+{
+  "name": "NonePlay",
+  "description": "Ứng dụng xem video YouTube sạch, chặn quảng cáo và tối ưu trải nghiệm tập trung.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

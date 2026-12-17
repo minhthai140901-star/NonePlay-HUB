@@ -1,0 +1,311 @@
+<resources>
+    <string name="app_name">NonePlay</string>
+    <string name="app_tagline">Clean, ad-free YouTube viewer</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_subscriptions">Subscriptions</string>
+    <string name="nav_web">Browser</string>
+    <string name="nav_you">You</string>
+    <string name="nav_search">Search</string>
+
+    <!-- Categories -->
+    <string name="cat_trending">Featured</string>
+    <string name="cat_music">Music</string>
+    <string name="cat_lofi">Chill &amp; Focus</string>
+    <string name="cat_tech">Tech</string>
+    <string name="cat_podcast">Podcasts</string>
+    <string name="cat_science">Science</string>
+    <string name="cat_coding">Learning</string>
+    <string name="cat_travel">Explore</string>
+
+    <!-- Top bar & Actions -->
+    <string name="action_paste_link">Paste Link</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_close">Close</string>
+    <string name="action_play">Play Now</string>
+    <string name="action_share">Share</string>
+    <string name="action_save">Watch Later</string>
+    <string name="action_saved">Saved</string>
+    <string name="action_fullscreen">Fullscreen</string>
+    <string name="action_exit_fullscreen">Exit Fullscreen</string>
+    <string name="action_minimize">Minimize Video</string>
+    <string name="action_view_all">View All</string>
+    <string name="action_back">Back</string>
+    <string name="action_toggle_theme">Switch Light / Dark Theme</string>
+    <string name="action_pip">Floating Window</string>
+    <string name="pip_short_label">Mini Window</string>
+    <string name="action_previous_video">Previous</string>
+    <string name="action_next_video">Next</string>
+    <string name="action_rewind_10">Rewind 10s</string>
+    <string name="action_forward_10">Forward 10s</string>
+    <string name="action_play_pause">Play / Pause</string>
+    <string name="action_audio_only">Audio Only</string>
+    <string name="action_video_mode">Show Video</string>
+    <string name="action_reset">Reset</string>
+    <string name="badge_clean_video">Ad-Free</string>
+
+    <!-- Sound Enhancer -->
+    <string name="eq_title">Sound &amp; Bass</string>
+    <string name="eq_short_label">Sound</string>
+    <string name="eq_subtitle">Boost bass, clear vocals, and adjust volume</string>
+    <string name="eq_enable_label">Enable Sound Enhancer</string>
+    <string name="eq_preset_flat">Balanced</string>
+    <string name="eq_preset_bass">Deep Bass</string>
+    <string name="eq_preset_vocal">Vocal</string>
+    <string name="eq_preset_pop">Pop</string>
+    <string name="eq_preset_rock">Energetic</string>
+    <string name="eq_preset_cinema">Cinema</string>
+    <string name="eq_preset_custom">Custom</string>
+    <string name="eq_band_deep_bass">Deep Bass</string>
+    <string name="eq_band_bass">Bass</string>
+    <string name="eq_band_vocal">Vocals</string>
+    <string name="eq_band_clarity">Clarity</string>
+    <string name="eq_band_treble">Treble</string>
+    <string name="eq_bass_boost">Bass Boost</string>
+    <string name="eq_loudness_boost">Volume Boost</string>
+    <string name="eq_active_badge">On</string>
+    <string name="eq_off_badge">Off</string>
+    <string name="eq_hardware_note">Automatically optimizes sound for your speakers and headphones.</string>
+    <string name="eq_autosave_note">Auto-saved — your sound settings stay ready every time you open the app.</string>
+
+    <!-- Background Playback & Floating Window -->
+    <string name="bg_play_title">Play with Screen Off</string>
+    <string name="bg_play_desc">Keep audio playing when switching apps or locking your screen</string>
+    <string name="bg_notif_channel_name">Background Audio Playback</string>
+    <string name="bg_notif_playing">Playing in background on NonePlay</string>
+    <string name="bg_notif_stop">Stop</string>
+    <string name="bg_notif_play_pause">Play / Pause</string>
+    <string name="autoplay_title">Autoplay Next Video</string>
+    <string name="autoplay_short">Autoplay</string>
+    <string name="autoplay_desc">Automatically play the next video when the current one ends</string>
+    <string name="pip_not_supported">Floating window is not supported on this phone.</string>
+
+    <!-- Language -->
+    <string name="setting_language_title">Language / Ngôn ngữ</string>
+    <string name="lang_vietnamese">Tiếng Việt</string>
+    <string name="lang_english">English</string>
+
+    <!-- Account & Sign-In -->
+    <string name="account_sign_in">Sign in to YouTube</string>
+    <string name="account_sign_in_google">Sign in with Google</string>
+    <string name="account_sign_out">Sign Out</string>
+    <string name="account_signed_in_as">YouTube account connected</string>
+    <string name="account_guest_title">Sign in to Your YouTube Account</string>
+    <string name="account_guest_subtitle">Browse your subscriptions, liked videos, and playlists completely ad-free.</string>
+    <string name="account_authorize_youtube">Connect YouTube Library</string>
+    <string name="account_subscriptions_title">Subscriptions</string>
+    <string name="account_liked_videos_title">Liked Videos</string>
+    <string name="account_playlists_title">Your Playlists</string>
+    <string name="account_all_channels">All</string>
+    <string name="account_no_subscriptions">No subscribed channels found.</string>
+    <string name="account_no_liked">No liked videos found.</string>
+    <string name="account_no_playlists">No playlists found.</string>
+    <string name="account_loading">Loading your YouTube account…</string>
+    <string name="account_playlist_count">%1$d videos</string>
+    <string name="account_signin_error">Unable to sign in right now. Try signing in with your Google account below.</string>
+    <string name="account_sign_in_web">Sign in with Google Account</string>
+    <string name="account_sign_in_web_short">Sign In</string>
+    <string name="account_sync_summary">%1$d subscriptions • %2$d playlists</string>
+    <string name="account_sync_web_action">Sync YouTube Library</string>
+    <string name="account_open_web_youtube">Open YouTube Browser</string>
+    <string name="auth_browser_title">Google / YouTube Sign-In</string>
+    <string name="auth_browser_done">Done</string>
+    <string name="auth_browser_open_external">Open in External Browser</string>
+
+    <!-- Temporary Data Management -->
+    <string name="cache_title">Temporary Data</string>
+    <string name="cache_subtitle">Thumbnails and temporary files saved by the app</string>
+    <string name="cache_size_label">Used: %1$s</string>
+    <string name="cache_clear_button">Free Up Space</string>
+    <string name="cache_cleared_toast">Freed %1$s of space</string>
+    <string name="cache_already_clean">Already clean</string>
+
+    <!-- Sleep Timer -->
+    <string name="timer_sheet_title">Sleep Timer</string>
+    <string name="timer_sheet_subtitle">Automatically pause video when countdown finishes</string>
+    <string name="timer_custom_label">Custom: %1$d min</string>
+    <string name="timer_start_custom">Start (%1$d min)</string>
+    <string name="timer_add_5_min">+5 min</string>
+    <string name="timer_cancel">Cancel Timer</string>
+    <string name="timer_active_desc">Pauses in %1$s</string>
+    <string name="timer_inactive_desc">Timer off</string>
+
+    <!-- Shield status -->
+    <string name="shield_active">Ad-Free On</string>
+    <string name="shield_paused">Paused</string>
+    <string name="shield_blocked_count">Blocked %1$d ads</string>
+    <string name="shield_session_blocked">Now: %1$d</string>
+    <string name="shield_session_label">This Visit</string>
+    <string name="shield_total_blocked">Total Blocked</string>
+    <string name="shield_time_saved">Time Saved</string>
+    <string name="shield_dashboard_title">Ad-Free Protection</string>
+    <string name="shield_dashboard_subtitle">Automatically blocks video ads and hides distracting banners.</string>
+
+    <!-- Paste Link Dialog -->
+    <string name="dialog_paste_title">Play from YouTube Link</string>
+    <string name="dialog_paste_hint">Paste a YouTube video link here</string>
+    <string name="dialog_paste_clipboard">Paste from Clipboard</string>
+    <string name="dialog_paste_invalid">This doesn\'t look like a valid YouTube link.</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">Search videos or paste a link…</string>
+    <string name="search_recent_title">Recent Searches</string>
+    <string name="search_clear_history">Clear History</string>
+    <string name="search_empty_title">Find any video without ads</string>
+    <string name="search_empty_subtitle">Type a song, channel name, or paste a YouTube link to watch right away.</string>
+    <string name="search_no_results">No matching videos found.</string>
+    <string name="search_fill_query">Fill search box</string>
+
+    <!-- Player -->
+    <string name="player_mode_embed">Standard</string>
+    <string name="player_mode_web">Full Mode</string>
+    <string name="player_mode_hint">If a video won\'t play, switch to Full Mode.</string>
+    <string name="player_verify_account_hint">Confirm your Google account once for smooth uninterrupted playback.</string>
+    <string name="player_verify_account_action">Confirm</string>
+    <string name="player_speed">Speed</string>
+    <string name="player_loop_on">Looping</string>
+    <string name="player_loop_off">Loop</string>
+    <string name="player_sleep_timer">Timer</string>
+    <string name="player_sleep_off">Turn Off Timer</string>
+    <string name="player_sleep_minutes">%1$d min</string>
+    <string name="player_sleep_remaining">Stops in %1$s</string>
+    <string name="player_up_next">Up Next</string>
+    <string name="player_loading">Opening video…</string>
+    <string name="player_audio_only_badge">Audio-Only Mode</string>
+    <string name="shortcut_bubble_cd">Open quick shortcuts</string>
+    <string name="shortcut_bubble_close_cd">Close quick shortcuts</string>
+    <string name="shortcut_bubble_title">Quick Shortcuts</string>
+    <string name="shortcut_bubble_drag_hint">Drag bubble to left or right edge</string>
+    <string name="player_pure_focus_mode">Pure Focus Mode</string>
+    <string name="player_pure_focus_desc">Video-only fullscreen with all buttons &amp; suggestions hidden</string>
+    <string name="player_pure_focus_hint">Pure Focus • Swipe down or press Back to exit</string>
+    <string name="player_pure_focus_exit">Exit Focus</string>
+    <string name="cd_pure_focus_reveal_exit">Show exit focus button</string>
+
+    <!-- Video Comments & Live Chat -->
+    <string name="player_tab_up_next">Up Next</string>
+    <string name="player_tab_comments">Comments</string>
+    <string name="player_tab_live_chat">Live Chat</string>
+    <string name="comments_sort_top">Top</string>
+    <string name="comments_sort_newest">Newest</string>
+    <string name="comments_loading">Loading comments…</string>
+    <string name="comments_empty_title">No comments yet</string>
+    <string name="comments_empty_subtitle">This video does not have any public comments yet.</string>
+    <string name="comments_disabled_title">Comments are turned off</string>
+    <string name="comments_disabled_subtitle">The channel owner has disabled comments for this video.</string>
+    <string name="comments_load_more">Load more comments</string>
+    <string name="comments_read_more">Read more</string>
+    <string name="comments_read_less">Show less</string>
+    <string name="comments_view_replies">View %1$s replies</string>
+    <string name="comments_hide_replies">Hide replies</string>
+    <string name="comments_loading_replies">Loading replies…</string>
+    <string name="comments_pinned_badge">Pinned</string>
+    <string name="comments_owner_badge">Creator</string>
+    <string name="comments_hearted_cd">Hearted by creator</string>
+    <string name="live_chat_live_badge">LIVE</string>
+    <string name="live_chat_replay_badge">Chat Replay</string>
+    <string name="live_chat_paused_badge">Paused</string>
+    <string name="live_chat_pause">Pause chat</string>
+    <string name="live_chat_resume">Resume live</string>
+    <string name="live_chat_jump_latest">Latest messages</string>
+    <string name="live_chat_loading">Connecting to live chat…</string>
+    <string name="live_chat_waiting">Waiting for new messages from viewers…</string>
+    <string name="live_chat_unavailable_title">No live chat available</string>
+    <string name="live_chat_unavailable_subtitle">This video is not a live stream or does not include a live chat replay.</string>
+    <string name="live_chat_switch_to_comments">View Video Comments</string>
+    <string name="live_chat_badge_owner">Owner</string>
+    <string name="live_chat_badge_mod">Mod</string>
+    <string name="live_chat_badge_verified">Verified</string>
+    <string name="live_chat_badge_member">Member</string>
+    <string name="live_chat_super_chat">Super Chat</string>
+    <string name="cd_comment_author_avatar">Comment author avatar</string>
+    <string name="cd_chat_author_avatar">Chat author avatar</string>
+
+    <!-- Browser Tab -->
+    <string name="web_yt_title">YouTube Browser</string>
+    <string name="web_yt_back">Go back</string>
+    <string name="web_yt_home">YouTube Home</string>
+    <string name="web_yt_reload">Reload page</string>
+    <string name="web_yt_extract_clean">Watch Ad-Free</string>
+
+    <!-- Library & You Tab -->
+    <string name="library_tab_saved">Watch Later</string>
+    <string name="library_tab_history">History</string>
+    <string name="library_tab_shield">Ad Shield</string>
+    <string name="library_empty_saved_title">No saved videos yet</string>
+    <string name="library_empty_saved_subtitle">Tap the bookmark icon while watching to save videos for later.</string>
+    <string name="library_empty_history_title">Watch history is empty</string>
+    <string name="library_empty_history_subtitle">Videos you watch in NonePlay will appear here.</string>
+    <string name="library_clear_history_confirm">Clear All History</string>
+    <string name="library_clear_history_message">Are you sure you want to clear all watch history?</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Settings Toggles -->
+    <string name="setting_ad_block_title">Auto Ad Blocker</string>
+    <string name="setting_ad_block_desc">Stops video ads before they appear</string>
+    <string name="setting_cosmetic_title">Auto-Skip Ads</string>
+    <string name="setting_cosmetic_desc">Hides ad banners and clicks skip automatically</string>
+    <string name="setting_hide_shorts_title">Hide Shorts</string>
+    <string name="setting_hide_shorts_desc">Hides short-video shelves while browsing YouTube</string>
+    <string name="setting_focus_mode_title">Focus Mode</string>
+    <string name="setting_focus_mode_desc">Hides comments and promo popups while browsing YouTube</string>
+    <string name="setting_default_web_title">Prefer Full Mode</string>
+    <string name="setting_default_web_desc">Works best when you are signed in to your YouTube account</string>
+    <string name="setting_theme_title">Appearance</string>
+    <string name="setting_theme_dark">Dark</string>
+    <string name="setting_theme_light">Light</string>
+    <string name="setting_theme_system">System</string>
+    <string name="setting_bubble_opacity_title">Shortcut Bubble Opacity</string>
+    <string name="setting_bubble_opacity_desc">0% completely transparent, 100% fully solid. Brightens to 100% when tapped or dragged.</string>
+    <string name="setting_bubble_opacity_hidden_badge">0% • Hidden when idle</string>
+    <string name="setting_bubble_opacity_preview_cd">Floating shortcut bubble opacity preview</string>
+    <string name="eco_mode_title">Battery &amp; Data Saver</string>
+    <string name="eco_mode_desc">Runs lighter and uses less battery and mobile data</string>
+    <string name="eco_short_label">Saver</string>
+
+    <!-- Video Gestures & Quick Brightness/Volume -->
+    <string name="gesture_hud_fullscreen">Fullscreen</string>
+    <string name="gesture_hud_minimize">Minimize Video</string>
+    <string name="gesture_hint_summary">Swipe up: Fullscreen • Swipe down: Minimize • Swipe sideways: Seek</string>
+    <string name="quick_settings_title">Quick Controls</string>
+    <string name="quick_settings_short">Display &amp; Vol</string>
+    <string name="quick_brightness_label">Screen Brightness</string>
+    <string name="quick_brightness_auto">Auto</string>
+    <string name="quick_brightness_up">Increase brightness</string>
+    <string name="quick_brightness_down">Decrease brightness</string>
+    <string name="quick_volume_label">Media Volume</string>
+    <string name="quick_volume_mute">Mute</string>
+    <string name="quick_volume_unmute">Unmute</string>
+    <string name="quick_volume_up">Increase volume</string>
+    <string name="quick_volume_down">Decrease volume</string>
+
+    <!-- Connectivity -->
+    <string name="network_offline_banner">No internet connection</string>
+    <string name="network_transport_wifi">Wi-Fi</string>
+    <string name="network_transport_cellular">4G / 5G</string>
+    <string name="network_transport_ethernet">Wired</string>
+    <string name="network_transport_vpn">VPN</string>
+    <string name="network_transport_online">Connected</string>
+    <string name="network_transport_offline">Offline</string>
+    <string name="account_web_session_active">Signed in to YouTube</string>
+    <string name="conn_diag_title">Connection Check</string>
+    <string name="conn_diag_subtitle">Check your connection to YouTube</string>
+    <string name="conn_diag_run">Check Now</string>
+    <string name="conn_diag_running">Checking connection…</string>
+    <string name="conn_diag_summary">%1$d/%2$d ready</string>
+    <string name="conn_diag_all_ok">Connection looks good</string>
+
+    <!-- Errors & Content Descriptions -->
+    <string name="error_load_feed">Could not load videos. Check your connection and try again.</string>
+    <string name="error_no_videos">No videos found.</string>
+    <string name="error_network">Connection lost. Please try again.</string>
+    <string name="error_search_failed">Search failed. Please try again.</string>
+    <string name="cd_app_icon">NonePlay Icon</string>
+    <string name="cd_video_thumbnail">Video Preview</string>
+    <string name="cd_shield_banner">NonePlay Protection Banner</string>
+    <string name="cd_empty_illustration">Empty list illustration</string>
+    <string name="cd_user_avatar">Account Avatar</string>
+</resources>

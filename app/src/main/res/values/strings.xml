@@ -1,0 +1,311 @@
+<resources>
+    <string name="app_name">NonePlay</string>
+    <string name="app_tagline">Xem YouTube gọn nhẹ, không quảng cáo</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_subscriptions">Đăng ký</string>
+    <string name="nav_web">Trình duyệt</string>
+    <string name="nav_you">Bạn</string>
+    <string name="nav_search">Tìm kiếm</string>
+
+    <!-- Categories -->
+    <string name="cat_trending">Nổi bật</string>
+    <string name="cat_music">Âm nhạc</string>
+    <string name="cat_lofi">Nhạc thư giãn</string>
+    <string name="cat_tech">Công nghệ</string>
+    <string name="cat_podcast">Podcast</string>
+    <string name="cat_science">Khoa học</string>
+    <string name="cat_coding">Học tập</string>
+    <string name="cat_travel">Khám phá</string>
+
+    <!-- Top bar & Actions -->
+    <string name="action_paste_link">Dán đường dẫn</string>
+    <string name="action_refresh">Tải lại</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_clear">Xóa</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_play">Phát ngay</string>
+    <string name="action_share">Chia sẻ</string>
+    <string name="action_save">Xem sau</string>
+    <string name="action_saved">Đã lưu</string>
+    <string name="action_fullscreen">Toàn màn hình</string>
+    <string name="action_exit_fullscreen">Thoát toàn màn hình</string>
+    <string name="action_minimize">Thu gọn video</string>
+    <string name="action_view_all">Xem tất cả</string>
+    <string name="action_back">Quay lại</string>
+    <string name="action_toggle_theme">Đổi giao diện sáng / tối</string>
+    <string name="action_pip">Cửa sổ nổi</string>
+    <string name="pip_short_label">Cửa sổ nổi</string>
+    <string name="action_previous_video">Video trước</string>
+    <string name="action_next_video">Video tiếp</string>
+    <string name="action_rewind_10">Lùi 10 giây</string>
+    <string name="action_forward_10">Tới 10 giây</string>
+    <string name="action_play_pause">Phát / Tạm dừng</string>
+    <string name="action_audio_only">Chỉ nghe nhạc</string>
+    <string name="action_video_mode">Hiện video</string>
+    <string name="action_reset">Mặc định</string>
+    <string name="badge_clean_video">Không QC</string>
+
+    <!-- Sound Enhancer -->
+    <string name="eq_title">Chỉnh âm thanh</string>
+    <string name="eq_short_label">Âm thanh</string>
+    <string name="eq_subtitle">Tăng âm trầm, làm rõ giọng hát và độ lớn âm thanh</string>
+    <string name="eq_enable_label">Bật chỉnh âm thanh</string>
+    <string name="eq_preset_flat">Cân bằng</string>
+    <string name="eq_preset_bass">Âm trầm mạnh</string>
+    <string name="eq_preset_vocal">Giọng hát</string>
+    <string name="eq_preset_pop">Nhạc trẻ</string>
+    <string name="eq_preset_rock">Sôi động</string>
+    <string name="eq_preset_cinema">Rạp phim</string>
+    <string name="eq_preset_custom">Tự chỉnh</string>
+    <string name="eq_band_deep_bass">Siêu trầm</string>
+    <string name="eq_band_bass">Âm trầm</string>
+    <string name="eq_band_vocal">Giọng hát</string>
+    <string name="eq_band_clarity">Âm sáng</string>
+    <string name="eq_band_treble">Âm cao</string>
+    <string name="eq_bass_boost">Tăng âm trầm</string>
+    <string name="eq_loudness_boost">Tăng độ lớn âm lượng</string>
+    <string name="eq_active_badge">Đang bật</string>
+    <string name="eq_off_badge">Đang tắt</string>
+    <string name="eq_hardware_note">Tự động tối ưu âm thanh cho loa và tai nghe của bạn.</string>
+    <string name="eq_autosave_note">Đã tự động lưu — giữ nguyên cài đặt mỗi lần mở lại ứng dụng.</string>
+
+    <!-- Background Playback & Floating Window -->
+    <string name="bg_play_title">Nghe nhạc khi tắt màn hình</string>
+    <string name="bg_play_desc">Tiếp tục phát âm thanh khi thoát ứng dụng hoặc khóa màn hình</string>
+    <string name="bg_notif_channel_name">Phát nhạc trong nền</string>
+    <string name="bg_notif_playing">Đang phát trong nền trên NonePlay</string>
+    <string name="bg_notif_stop">Dừng phát</string>
+    <string name="bg_notif_play_pause">Phát / Dừng</string>
+    <string name="autoplay_title">Tự phát video tiếp theo</string>
+    <string name="autoplay_short">Tự động phát</string>
+    <string name="autoplay_desc">Tự chuyển sang video liên quan khi video hiện tại kết thúc</string>
+    <string name="pip_not_supported">Điện thoại này không hỗ trợ chế độ cửa sổ nổi.</string>
+
+    <!-- Language -->
+    <string name="setting_language_title">Ngôn ngữ / Language</string>
+    <string name="lang_vietnamese">Tiếng Việt</string>
+    <string name="lang_english">English</string>
+
+    <!-- Account & Sign-In -->
+    <string name="account_sign_in">Đăng nhập YouTube</string>
+    <string name="account_sign_in_google">Đăng nhập bằng Google</string>
+    <string name="account_sign_out">Đăng xuất</string>
+    <string name="account_signed_in_as">Đã kết nối tài khoản YouTube</string>
+    <string name="account_guest_title">Đăng nhập tài khoản YouTube</string>
+    <string name="account_guest_subtitle">Xem kênh đã đăng ký, video đã thích và danh sách phát cá nhân hoàn toàn không quảng cáo.</string>
+    <string name="account_authorize_youtube">Kết nối danh sách YouTube</string>
+    <string name="account_subscriptions_title">Kênh đã đăng ký</string>
+    <string name="account_liked_videos_title">Video đã thích</string>
+    <string name="account_playlists_title">Danh sách phát của bạn</string>
+    <string name="account_all_channels">Tất cả</string>
+    <string name="account_no_subscriptions">Chưa có kênh đăng ký nào.</string>
+    <string name="account_no_liked">Chưa có video đã thích nào.</string>
+    <string name="account_no_playlists">Chưa có danh sách phát nào.</string>
+    <string name="account_loading">Đang tải thông tin tài khoản…</string>
+    <string name="account_playlist_count">%1$d video</string>
+    <string name="account_signin_error">Chưa thể đăng nhập lúc này. Hãy thử đăng nhập bằng tài khoản Google bên dưới.</string>
+    <string name="account_sign_in_web">Đăng nhập tài khoản Google</string>
+    <string name="account_sign_in_web_short">Đăng nhập</string>
+    <string name="account_sync_summary">%1$d kênh đăng ký • %2$d danh sách phát</string>
+    <string name="account_sync_web_action">Đồng bộ thư viện YouTube</string>
+    <string name="account_open_web_youtube">Mở Trình duyệt YouTube</string>
+    <string name="auth_browser_title">Đăng nhập Google / YouTube</string>
+    <string name="auth_browser_done">Xong</string>
+    <string name="auth_browser_open_external">Mở bằng trình duyệt ngoài</string>
+
+    <!-- Temporary Data Management -->
+    <string name="cache_title">Bộ nhớ tạm</string>
+    <string name="cache_subtitle">Ảnh xem trước và dữ liệu lưu tạm của ứng dụng</string>
+    <string name="cache_size_label">Đang dùng: %1$s</string>
+    <string name="cache_clear_button">Dọn bộ nhớ tạm</string>
+    <string name="cache_cleared_toast">Đã giải phóng %1$s dung lượng</string>
+    <string name="cache_already_clean">Bộ nhớ đang rất gọn</string>
+
+    <!-- Sleep Timer -->
+    <string name="timer_sheet_title">Hẹn giờ tắt</string>
+    <string name="timer_sheet_subtitle">Tự động tạm dừng video khi hết thời gian đếm ngược</string>
+    <string name="timer_custom_label">Tự chọn: %1$d phút</string>
+    <string name="timer_start_custom">Bắt đầu (%1$d phút)</string>
+    <string name="timer_add_5_min">+5 phút</string>
+    <string name="timer_cancel">Hủy hẹn giờ</string>
+    <string name="timer_active_desc">Tự dừng sau %1$s</string>
+    <string name="timer_inactive_desc">Chưa bật hẹn giờ</string>
+
+    <!-- Shield status -->
+    <string name="shield_active">Đang chặn QC</string>
+    <string name="shield_paused">Đang tạm dừng</string>
+    <string name="shield_blocked_count">Đã chặn %1$d quảng cáo</string>
+    <string name="shield_session_blocked">Lần này: %1$d</string>
+    <string name="shield_session_label">Lần này</string>
+    <string name="shield_total_blocked">Tổng đã chặn</string>
+    <string name="shield_time_saved">Tiết kiệm</string>
+    <string name="shield_dashboard_title">Bảo vệ xem không quảng cáo</string>
+    <string name="shield_dashboard_subtitle">Tự động ngăn quảng cáo và ẩn các khung gây phiền khi xem video.</string>
+
+    <!-- Paste Link Dialog -->
+    <string name="dialog_paste_title">Mở từ đường dẫn YouTube</string>
+    <string name="dialog_paste_hint">Dán đường dẫn video YouTube vào đây</string>
+    <string name="dialog_paste_clipboard">Dán từ bộ nhớ tạm</string>
+    <string name="dialog_paste_invalid">Đường dẫn video YouTube chưa đúng.</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">Tìm kiếm video hoặc dán đường dẫn…</string>
+    <string name="search_recent_title">Tìm kiếm gần đây</string>
+    <string name="search_clear_history">Xóa lịch sử</string>
+    <string name="search_empty_title">Tìm bất kỳ video nào không quảng cáo</string>
+    <string name="search_empty_subtitle">Nhập tên bài hát, tên kênh hoặc dán đường dẫn YouTube để xem ngay.</string>
+    <string name="search_no_results">Không tìm thấy video phù hợp.</string>
+    <string name="search_fill_query">Điền vào ô tìm kiếm</string>
+
+    <!-- Player -->
+    <string name="player_mode_embed">Chế độ chuẩn</string>
+    <string name="player_mode_web">Chế độ đầy đủ</string>
+    <string name="player_mode_hint">Nếu video không phát được, hãy chuyển sang Chế độ đầy đủ.</string>
+    <string name="player_verify_account_hint">Xác nhận tài khoản Google một lần để xem video không bị hỏi lại.</string>
+    <string name="player_verify_account_action">Xác nhận</string>
+    <string name="player_speed">Tốc độ</string>
+    <string name="player_loop_on">Đang lặp</string>
+    <string name="player_loop_off">Lặp lại</string>
+    <string name="player_sleep_timer">Hẹn giờ</string>
+    <string name="player_sleep_off">Tắt hẹn giờ</string>
+    <string name="player_sleep_minutes">%1$d phút</string>
+    <string name="player_sleep_remaining">Tắt sau %1$s</string>
+    <string name="player_up_next">Video tiếp theo</string>
+    <string name="player_loading">Đang mở video…</string>
+    <string name="player_audio_only_badge">Đang ở chế độ chỉ nghe nhạc</string>
+    <string name="shortcut_bubble_cd">Mở phím tắt nhanh</string>
+    <string name="shortcut_bubble_close_cd">Đóng phím tắt nhanh</string>
+    <string name="shortcut_bubble_title">Phím tắt nhanh</string>
+    <string name="shortcut_bubble_drag_hint">Kéo bong bóng sang trái hoặc phải</string>
+    <string name="player_pure_focus_mode">Tập trung tuyệt đối</string>
+    <string name="player_pure_focus_desc">Chỉ hiện video toàn màn hình, ẩn nút phụ và gợi ý</string>
+    <string name="player_pure_focus_hint">Tập trung tuyệt đối • Vuốt xuống hoặc nhấn Quay lại để thoát</string>
+    <string name="player_pure_focus_exit">Thoát tập trung</string>
+    <string name="cd_pure_focus_reveal_exit">Hiện nút thoát chế độ tập trung</string>
+
+    <!-- Video Comments & Live Chat -->
+    <string name="player_tab_up_next">Tiếp theo</string>
+    <string name="player_tab_comments">Bình luận</string>
+    <string name="player_tab_live_chat">Trò chuyện</string>
+    <string name="comments_sort_top">Hàng đầu</string>
+    <string name="comments_sort_newest">Mới nhất</string>
+    <string name="comments_loading">Đang tải bình luận…</string>
+    <string name="comments_empty_title">Chưa có bình luận nào</string>
+    <string name="comments_empty_subtitle">Video này hiện chưa có bình luận công khai.</string>
+    <string name="comments_disabled_title">Bình luận đã bị tắt</string>
+    <string name="comments_disabled_subtitle">Chủ kênh đã tắt tính năng bình luận cho video này.</string>
+    <string name="comments_load_more">Tải thêm bình luận</string>
+    <string name="comments_read_more">Xem thêm</string>
+    <string name="comments_read_less">Thu gọn</string>
+    <string name="comments_view_replies">Xem %1$s phản hồi</string>
+    <string name="comments_hide_replies">Ẩn phản hồi</string>
+    <string name="comments_loading_replies">Đang tải phản hồi…</string>
+    <string name="comments_pinned_badge">Đã ghim</string>
+    <string name="comments_owner_badge">Chủ kênh</string>
+    <string name="comments_hearted_cd">Được chủ kênh thả tim</string>
+    <string name="live_chat_live_badge">TRỰC TIẾP</string>
+    <string name="live_chat_replay_badge">Phát lại trò chuyện</string>
+    <string name="live_chat_paused_badge">Đã tạm dừng</string>
+    <string name="live_chat_pause">Tạm dừng cuộn</string>
+    <string name="live_chat_resume">Tiếp tục trực tiếp</string>
+    <string name="live_chat_jump_latest">Tin nhắn mới nhất</string>
+    <string name="live_chat_loading">Đang kết nối trò chuyện trực tiếp…</string>
+    <string name="live_chat_waiting">Đang chờ tin nhắn mới từ người xem…</string>
+    <string name="live_chat_unavailable_title">Không có trò chuyện trực tiếp</string>
+    <string name="live_chat_unavailable_subtitle">Video này không phải buổi phát trực tiếp hoặc không có bản phát lại trò chuyện.</string>
+    <string name="live_chat_switch_to_comments">Xem bình luận video</string>
+    <string name="live_chat_badge_owner">Chủ kênh</string>
+    <string name="live_chat_badge_mod">Quản trị</string>
+    <string name="live_chat_badge_verified">Đã xác minh</string>
+    <string name="live_chat_badge_member">Hội viên</string>
+    <string name="live_chat_super_chat">Super Chat</string>
+    <string name="cd_comment_author_avatar">Ảnh đại diện người bình luận</string>
+    <string name="cd_chat_author_avatar">Ảnh đại diện người trò chuyện</string>
+
+    <!-- Browser Tab -->
+    <string name="web_yt_title">Trình duyệt YouTube</string>
+    <string name="web_yt_back">Quay lại trang trước</string>
+    <string name="web_yt_home">Trang chủ YouTube</string>
+    <string name="web_yt_reload">Tải lại trang</string>
+    <string name="web_yt_extract_clean">Xem không quảng cáo</string>
+
+    <!-- Library & You Tab -->
+    <string name="library_tab_saved">Xem sau</string>
+    <string name="library_tab_history">Lịch sử</string>
+    <string name="library_tab_shield">Chặn quảng cáo</string>
+    <string name="library_empty_saved_title">Chưa có video nào được lưu</string>
+    <string name="library_empty_saved_subtitle">Chạm biểu tượng lưu khi xem video để thêm vào danh sách xem sau.</string>
+    <string name="library_empty_history_title">Lịch sử xem đang trống</string>
+    <string name="library_empty_history_subtitle">Các video bạn đã xem trên NonePlay sẽ hiện tại đây.</string>
+    <string name="library_clear_history_confirm">Xóa toàn bộ lịch sử</string>
+    <string name="library_clear_history_message">Bạn có chắc muốn xóa toàn bộ lịch sử xem không?</string>
+    <string name="action_cancel">Hủy</string>
+
+    <!-- Settings Toggles -->
+    <string name="setting_ad_block_title">Chặn quảng cáo tự động</string>
+    <string name="setting_ad_block_desc">Ngăn quảng cáo xuất hiện ngay khi mở video</string>
+    <string name="setting_cosmetic_title">Tự bỏ qua quảng cáo</string>
+    <string name="setting_cosmetic_desc">Ẩn khung quảng cáo và tự nhấn bỏ qua giúp bạn</string>
+    <string name="setting_hide_shorts_title">Ẩn video ngắn (Shorts)</string>
+    <string name="setting_hide_shorts_desc">Ẩn mục video ngắn gây xao nhãng khi duyệt YouTube</string>
+    <string name="setting_focus_mode_title">Chế độ tập trung</string>
+    <string name="setting_focus_mode_desc">Ẩn bình luận và khung gợi ý khi duyệt YouTube</string>
+    <string name="setting_default_web_title">Ưu tiên chế độ đầy đủ</string>
+    <string name="setting_default_web_desc">Hoạt động ổn định nhất khi bạn đã đăng nhập tài khoản YouTube</string>
+    <string name="setting_theme_title">Giao diện sáng / tối</string>
+    <string name="setting_theme_dark">Tối</string>
+    <string name="setting_theme_light">Sáng</string>
+    <string name="setting_theme_system">Theo máy</string>
+    <string name="setting_bubble_opacity_title">Độ mờ bong bóng phím tắt</string>
+    <string name="setting_bubble_opacity_desc">0% trong suốt hoàn toàn, 100% rõ nét. Tự sáng 100% khi chạm hoặc kéo.</string>
+    <string name="setting_bubble_opacity_hidden_badge">0% • Ẩn khi chờ</string>
+    <string name="setting_bubble_opacity_preview_cd">Xem trước độ mờ bong bóng phím tắt</string>
+    <string name="eco_mode_title">Tiết kiệm pin &amp; dữ liệu</string>
+    <string name="eco_mode_desc">Giúp máy chạy nhẹ, mát hơn và tốn ít dung lượng mạng</string>
+    <string name="eco_short_label">Tiết kiệm</string>
+
+    <!-- Video Gestures & Quick Brightness/Volume -->
+    <string name="gesture_hud_fullscreen">Phóng to toàn màn hình</string>
+    <string name="gesture_hud_minimize">Thu gọn video</string>
+    <string name="gesture_hint_summary">Vuốt lên: Toàn màn hình • Vuốt xuống: Thu gọn • Vuốt ngang: Tua nhanh</string>
+    <string name="quick_settings_title">Chỉnh nhanh khi xem</string>
+    <string name="quick_settings_short">Sáng &amp; Loa</string>
+    <string name="quick_brightness_label">Độ sáng màn hình</string>
+    <string name="quick_brightness_auto">Tự động</string>
+    <string name="quick_brightness_up">Tăng độ sáng</string>
+    <string name="quick_brightness_down">Giảm độ sáng</string>
+    <string name="quick_volume_label">Âm lượng phát</string>
+    <string name="quick_volume_mute">Tắt tiếng</string>
+    <string name="quick_volume_unmute">Bật tiếng</string>
+    <string name="quick_volume_up">Tăng âm lượng</string>
+    <string name="quick_volume_down">Giảm âm lượng</string>
+
+    <!-- Connectivity -->
+    <string name="network_offline_banner">Không có kết nối mạng</string>
+    <string name="network_transport_wifi">Wi-Fi</string>
+    <string name="network_transport_cellular">4G / 5G</string>
+    <string name="network_transport_ethernet">Mạng dây</string>
+    <string name="network_transport_vpn">VPN</string>
+    <string name="network_transport_online">Đã kết nối</string>
+    <string name="network_transport_offline">Mất mạng</string>
+    <string name="account_web_session_active">Đã đăng nhập YouTube</string>
+    <string name="conn_diag_title">Kiểm tra kết nối</string>
+    <string name="conn_diag_subtitle">Kiểm tra đường truyền mạng tới YouTube</string>
+    <string name="conn_diag_run">Kiểm tra ngay</string>
+    <string name="conn_diag_running">Đang kiểm tra kết nối…</string>
+    <string name="conn_diag_summary">Hoạt động %1$d/%2$d mục</string>
+    <string name="conn_diag_all_ok">Kết nối hoạt động ổn định</string>
+
+    <!-- Errors & Content Descriptions -->
+    <string name="error_load_feed">Chưa tải được danh sách video. Hãy kiểm tra mạng và thử lại.</string>
+    <string name="error_no_videos">Không tìm thấy video phù hợp.</string>
+    <string name="error_network">Mất kết nối mạng. Vui lòng thử lại.</string>
+    <string name="error_search_failed">Chưa tìm được video. Vui lòng thử lại.</string>
+    <string name="cd_app_icon">Biểu tượng NonePlay</string>
+    <string name="cd_video_thumbnail">Ảnh xem trước video</string>
+    <string name="cd_shield_banner">Ảnh nền bảo vệ NonePlay</string>
+    <string name="cd_empty_illustration">Minh họa danh sách trống</string>
+    <string name="cd_user_avatar">Ảnh đại diện tài khoản</string>
+</resources>
