@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,12 +39,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
@@ -55,11 +60,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -113,118 +126,168 @@ fun DiscoverScreen(
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
+    // Hide ONLY the top logo bar on downward scroll while keeping the category strip pinned
+    var logoBarVisible by remember { mutableStateOf(true) }
+    var scrollAcc by remember { mutableFloatStateOf(0f) }
+    val headerScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val dy = available.y
+                if (dy < 0f) {
+                    // Scrolling down
+                    if (scrollAcc > 0f) scrollAcc = 0f
+                    scrollAcc += dy
+                    if (scrollAcc < -28f) {
+                        logoBarVisible = false
+                        scrollAcc = 0f
+                    }
+                } else if (dy > 0f) {
+                    // Scrolling up
+                    if (scrollAcc < 0f) scrollAcc = 0f
+                    scrollAcc += dy
+                    if (scrollAcc > 14f) {
+                        logoBarVisible = true
+                        scrollAcc = 0f
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .nestedScroll(headerScrollConnection)
             .testTag("discover_screen")
     ) {
-        // Familiar YouTube-style Top Bar: Brand on left, Search / Paste Link / Theme / Account on right
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        // Scroll-reactive Top Logo Bar (auto-hides smoothly on downward scroll; category strip below stays pinned)
+        AnimatedVisibility(
+            visible = logoBarVisible,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(180)),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(150))
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onRefresh)
-                    .padding(vertical = 2.dp, horizontal = 2.dp)
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                NonePlayGlassLogo(
-                    size = 34.dp,
-                    contentDescriptionText = stringResource(R.string.cd_app_icon)
-                )
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onRefresh)
+                        .padding(vertical = 2.dp, horizontal = 2.dp)
+                ) {
+                    NonePlayGlassLogo(
+                        size = 34.dp,
+                        contentDescriptionText = stringResource(R.string.cd_app_icon)
+                    )
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GlassIconButton(
-                    icon = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.nav_search),
-                    onClick = onOpenSearch,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    tileSize = 36.dp,
-                    iconSize = 19.dp,
-                    modifier = Modifier.testTag("home_search_button")
-                )
-
-                GlassIconButton(
-                    icon = Icons.Filled.Link,
-                    contentDescription = stringResource(R.string.action_paste_link),
-                    onClick = onOpenPasteLink,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    tileSize = 36.dp,
-                    iconSize = 19.dp,
-                    modifier = Modifier.testTag("discover_paste_link_button")
-                )
-
-                GlassIconButton(
-                    icon = if (isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                    contentDescription = stringResource(R.string.action_toggle_theme),
-                    onClick = { onToggleQuickTheme(isDark) },
-                    accentColor = MaterialTheme.colorScheme.secondary,
-                    tileSize = 36.dp,
-                    iconSize = 19.dp,
-                    modifier = Modifier.testTag("home_theme_toggle_button")
-                )
-
-                if (!userProfile?.avatarUrl.isNullOrBlank()) {
-                    IconButton(
-                        onClick = onOpenYouTab,
-                        modifier = Modifier.testTag("home_account_button")
-                    ) {
-                        AsyncImage(
-                            model = userProfile.avatarUrl,
-                            contentDescription = stringResource(R.string.cd_user_avatar),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(
-                                    1.2.dp,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                    RoundedCornerShape(10.dp)
-                                )
-                        )
-                    }
-                } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     GlassIconButton(
-                        icon = Icons.Filled.AccountCircle,
-                        contentDescription = stringResource(R.string.nav_you),
-                        onClick = onOpenYouTab,
-                        accentColor = MaterialTheme.colorScheme.tertiary,
+                        icon = Icons.Filled.Search,
+                        contentDescription = stringResource(R.string.nav_search),
+                        onClick = onOpenSearch,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        tileSize = 36.dp,
+                        iconSize = 20.dp,
+                        modifier = Modifier.testTag("home_search_button")
+                    )
+
+                    GlassIconButton(
+                        icon = if (isDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                        contentDescription = stringResource(R.string.action_toggle_theme),
+                        onClick = { onToggleQuickTheme(isDark) },
+                        accentColor = MaterialTheme.colorScheme.secondary,
                         tileSize = 36.dp,
                         iconSize = 19.dp,
-                        modifier = Modifier.testTag("home_account_button")
+                        modifier = Modifier.testTag("home_theme_toggle_button")
                     )
+
+                    if (!userProfile?.avatarUrl.isNullOrBlank()) {
+                        IconButton(
+                            onClick = onOpenYouTab,
+                            modifier = Modifier.testTag("home_account_button")
+                        ) {
+                            AsyncImage(
+                                model = userProfile.avatarUrl,
+                                contentDescription = stringResource(R.string.cd_user_avatar),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        1.2.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                        CircleShape
+                                    )
+                            )
+                        }
+                    } else {
+                        GlassIconButton(
+                            icon = Icons.Filled.AccountCircle,
+                            contentDescription = stringResource(R.string.nav_you),
+                            onClick = onOpenYouTab,
+                            accentColor = MaterialTheme.colorScheme.tertiary,
+                            tileSize = 36.dp,
+                            iconSize = 20.dp,
+                            modifier = Modifier.testTag("home_account_button")
+                        )
+                    }
                 }
             }
         }
 
-        // Category Filter Chips right below the top bar (just like YouTube)
+        // Clean '+' quick paste-link pill + Horizontal Category Filter Strip
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
+            item(key = "quick_paste_plus") {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                            CircleShape
+                        )
+                        .clickable(onClick = onOpenPasteLink)
+                        .testTag("discover_paste_link_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.action_paste_link),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
             items(VideoCategories.all, key = { it.id }) { category ->
                 val selected = category.id == selectedCategory.id
                 GlassPill(
                     label = stringResource(category.labelRes),
                     selected = selected,
                     onClick = { onSelectCategory(category) },
-                    cornerRadius = 12.dp,
+                    cornerRadius = 18.dp,
                     modifier = Modifier.testTag("category_chip_${category.id}")
                 )
             }

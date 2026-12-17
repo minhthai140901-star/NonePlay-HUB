@@ -281,6 +281,13 @@
     <string name="quick_volume_unmute">Bật tiếng</string>
     <string name="quick_volume_up">Tăng âm lượng</string>
     <string name="quick_volume_down">Giảm âm lượng</string>
+    <string name="quick_speed_label">Tốc độ phát</string>
+    <string name="quick_speed_reset">1.0x</string>
+    <string name="quick_speed_up">Tăng tốc độ phát</string>
+    <string name="quick_speed_down">Giảm tốc độ phát</string>
+    <string name="player_aspect_fit">Khít khung 16:9</string>
+    <string name="player_aspect_fill">Phủ kín màn hình</string>
+    <string name="cd_channel_avatar">Ảnh đại diện kênh</string>
 
     <!-- Connectivity -->
     <string name="network_offline_banner">Không có kết nối mạng</string>

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BrightnessHigh
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +59,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -73,7 +77,11 @@ fun PlayerQuickSettingsSheet(
     onOpenEq: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onToggleEcoMode: (Boolean) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    playbackSpeed: Float = 1.0f,
+    onSelectSpeed: (Float) -> Unit = {},
+    videoFillMode: Boolean = false,
+    onToggleVideoFillMode: (Boolean) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -144,6 +152,183 @@ fun PlayerQuickSettingsSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
+
+            // 0. Smooth Playback Speed Card (0.25x - 3.0x Slider + Quick Presets incl. 2.5x & 3x)
+            GlassSurfaceCard(
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                var sliderSpeed by remember(playbackSpeed) {
+                    mutableFloatStateOf(playbackSpeed.coerceIn(0.25f, 3.0f))
+                }
+                val formattedSpeed = remember(sliderSpeed) {
+                    val rounded = (sliderSpeed * 20f).roundToInt() / 20f
+                    when {
+                        abs(rounded - rounded.roundToInt()) < 0.01f -> "${rounded.roundToInt()}.0x"
+                        abs(rounded * 10f - (rounded * 10f).roundToInt()) < 0.01f ->
+                            String.format(Locale.US, "%.1fx", rounded)
+                        else -> String.format(Locale.US, "%.2fx", rounded)
+                    }
+                }
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            GlassIconTile(
+                                icon = Icons.Filled.Speed,
+                                contentDescription = null,
+                                selected = abs(sliderSpeed - 1.0f) > 0.02f,
+                                accentColor = MaterialTheme.colorScheme.secondary,
+                                tileSize = 30.dp,
+                                iconSize = 16.dp,
+                                cornerRadius = 9.dp
+                            )
+                            Text(
+                                text = stringResource(R.string.quick_speed_label),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = formattedSpeed,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Surface(
+                                color = if (abs(sliderSpeed - 1.0f) <= 0.02f) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        sliderSpeed = 1.0f
+                                        onSelectSpeed(1.0f)
+                                    }
+                                    .testTag("quick_speed_reset_chip")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quick_speed_reset),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (abs(sliderSpeed - 1.0f) <= 0.02f) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                val next = (((sliderSpeed - 0.25f).coerceIn(0.25f, 3.0f) * 20f).roundToInt() / 20f)
+                                sliderSpeed = next
+                                onSelectSpeed(next)
+                            },
+                            modifier = Modifier.testTag("quick_speed_minus")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Remove,
+                                contentDescription = stringResource(R.string.quick_speed_down),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Slider(
+                            value = sliderSpeed,
+                            onValueChange = { value ->
+                                val snapped = ((value.coerceIn(0.25f, 3.0f) * 20f).roundToInt() / 20f)
+                                sliderSpeed = snapped
+                                onSelectSpeed(snapped)
+                            },
+                            valueRange = 0.25f..3.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.secondary,
+                                activeTrackColor = MaterialTheme.colorScheme.secondary
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_speed_slider")
+                        )
+
+                        IconButton(
+                            onClick = {
+                                val next = (((sliderSpeed + 0.25f).coerceIn(0.25f, 3.0f) * 20f).roundToInt() / 20f)
+                                sliderSpeed = next
+                                onSelectSpeed(next)
+                            },
+                            modifier = Modifier.testTag("quick_speed_plus")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.quick_speed_up),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    val speedRows = listOf(
+                        listOf(0.5f, 0.75f, 1.0f, 1.25f),
+                        listOf(1.5f, 2.0f, 2.5f, 3.0f)
+                    )
+                    speedRows.forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowPresets.forEach { preset ->
+                                val isSelected = abs(sliderSpeed - preset) < 0.03f
+                                val presetLabel = when (preset) {
+                                    1.0f -> "1x"
+                                    2.0f -> "2x"
+                                    3.0f -> "3x"
+                                    else -> "${preset}x"
+                                }
+                                Surface(
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            sliderSpeed = preset
+                                            onSelectSpeed(preset)
+                                        }
+                                        .testTag("quick_speed_preset_$presetLabel")
+                                ) {
+                                    Text(
+                                        text = presetLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 7.dp),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             // 1. Brightness Control Card
             GlassSurfaceCard(
@@ -392,11 +577,22 @@ fun PlayerQuickSettingsSheet(
                 }
             }
 
-            // 3. Quick Shortcuts Row (EQ, Sleep Timer, Eco Mode)
+            // 3. Quick Shortcuts Row (Aspect Fit/Fill, EQ, Sleep Timer, Eco Mode)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                QuickShortcutTile(
+                    icon = Icons.Filled.AspectRatio,
+                    label = stringResource(
+                        if (videoFillMode) R.string.player_aspect_fill else R.string.player_aspect_fit
+                    ),
+                    active = videoFillMode,
+                    onClick = { onToggleVideoFillMode(!videoFillMode) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("quick_shortcut_aspect")
+                )
                 QuickShortcutTile(
                     icon = Icons.Filled.Equalizer,
                     label = stringResource(R.string.eq_short_label),

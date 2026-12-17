@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 
 enum class MainTab {
     HOME,
@@ -91,6 +92,7 @@ data class PlayerUiState(
     val isExpanded: Boolean = false,
     val isFullscreen: Boolean = false,
     val isPureFocusMode: Boolean = false,
+    val videoFillMode: Boolean = false,
     val isPlaying: Boolean = true,
     val mode: PlayerMode = PlayerMode.CLEAN_WEB,
     val playbackSpeed: Float = 1.0f,
@@ -1011,6 +1013,20 @@ class PurePlayViewModel(application: Application) : AndroidViewModel(application
         AppAudioEqualizerManager.applySettings(EqProfileStore.current(appContext), forceReapply = true)
         viewModelScope.launch {
             repository.recordWatchHistory(video)
+            if (video.channelAvatarUrl.isBlank()) {
+                val resolvedAvatar = repository.fetchChannelAvatarForVideo(video.id)
+                if (resolvedAvatar.isNotBlank()) {
+                    val enriched = video.copy(channelAvatarUrl = resolvedAvatar)
+                    _playerState.update { current ->
+                        if (current.activeVideo?.id == video.id) {
+                            current.copy(activeVideo = current.activeVideo.copy(channelAvatarUrl = resolvedAvatar))
+                        } else {
+                            current
+                        }
+                    }
+                    repository.recordWatchHistory(enriched)
+                }
+            }
         }
         resetAndBootstrapEngagement(video.id)
         fetchRelatedFor(video)
@@ -1632,8 +1648,17 @@ class PurePlayViewModel(application: Application) : AndroidViewModel(application
         _playerState.update { it.copy(mode = mode) }
     }
 
+    fun setVideoFillMode(fill: Boolean) {
+        _playerState.update { it.copy(videoFillMode = fill) }
+    }
+
+    fun toggleVideoFillMode() {
+        _playerState.update { it.copy(videoFillMode = !it.videoFillMode) }
+    }
+
     fun setPlaybackSpeed(speed: Float) {
-        _playerState.update { it.copy(playbackSpeed = speed) }
+        val clamped = ((speed.coerceIn(0.25f, 3.0f) * 20f).roundToInt() / 20f)
+        _playerState.update { it.copy(playbackSpeed = clamped) }
     }
 
     fun toggleLoop() {

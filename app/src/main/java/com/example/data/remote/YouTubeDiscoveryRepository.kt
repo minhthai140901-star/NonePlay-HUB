@@ -227,7 +227,14 @@ class YouTubeDiscoveryRepository {
                     )
                 }
             }.getOrNull()
-            if (oembedItem != null) return@withContext oembedItem
+            if (oembedItem != null) {
+                val avatarUrl = fetchChannelAvatarForVideo(safeId)
+                return@withContext if (avatarUrl.isNotBlank()) {
+                    oembedItem.copy(channelAvatarUrl = avatarUrl)
+                } else {
+                    oembedItem
+                }
+            }
 
             // Strategy 2: InnerTube player videoDetails fallback (works even when video disables oEmbed)
             val innerTubeItem = runCatching {
@@ -270,12 +277,60 @@ class YouTubeDiscoveryRepository {
                         id = safeId,
                         title = title,
                         channelName = author,
-                        thumbnailUrl = thumb
+                        thumbnailUrl = thumb,
+                        channelAvatarUrl = fetchChannelAvatarForVideo(safeId)
                     )
                 }
             }.getOrNull()
 
             innerTubeItem ?: fallback
+        }
+
+    /**
+     * Resolves the official YouTube channel avatar (`yt3.ggpht.com` / `yt3.googleusercontent.com`)
+     * for a video via InnerTube `/youtubei/v1/next` (`videoOwnerRenderer.thumbnail.thumbnails`).
+     */
+    suspend fun fetchChannelAvatarForVideo(videoId: String): String =
+        withContext(Dispatchers.IO) {
+            val safeId = videoId.trim()
+            if (!YouTubeUrlParser.isValidVideoId(safeId)) return@withContext ""
+            runCatching {
+                val payload = JSONObject().apply {
+                    put("videoId", safeId)
+                    put(
+                        "context",
+                        JSONObject().apply {
+                            put(
+                                "client",
+                                JSONObject().apply {
+                                    put("clientName", "WEB")
+                                    put("clientVersion", "2.20250215.01.00")
+                                    put("hl", "vi")
+                                    put("gl", "VN")
+                                }
+                            )
+                        }
+                    )
+                }
+                val request = Request.Builder()
+                    .url("https://www.youtube.com/youtubei/v1/next?prettyPrint=false")
+                    .post(payload.toString().toRequestBody(jsonMediaType))
+                    .header("User-Agent", browserUserAgent)
+                    .header("Accept", "application/json")
+                    .header("Origin", "https://www.youtube.com")
+                    .header("Referer", "https://www.youtube.com/watch?v=$safeId")
+                    .header("X-YouTube-Client-Name", "1")
+                    .header("X-YouTube-Client-Version", "2.20250215.01.00")
+                    .header("Cookie", buildConsentCookie("vi", "VN"))
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@runCatching ""
+                    val body = response.body?.string().orEmpty()
+                    if (body.isBlank()) return@runCatching ""
+                    extractOwnerAvatarFromNextResponse(JSONObject(body))
+                }
+            }.getOrDefault("")
         }
 
     suspend fun fetchSearchSuggestions(query: String, languageCode: String = "vi"): List<String> =
@@ -405,6 +460,7 @@ class YouTubeDiscoveryRepository {
                 val published = readTextObject(videoObj.optJSONObject("publishedTimeText"))
 
                 val thumbnailUrl = extractBestThumbnail(videoObj, videoId)
+                val channelAvatarUrl = extractChannelAvatar(videoObj)
 
                 results.add(
                     VideoItem(
@@ -414,7 +470,8 @@ class YouTubeDiscoveryRepository {
                         duration = duration,
                         viewsText = views,
                         publishedText = published,
-                        thumbnailUrl = thumbnailUrl
+                        thumbnailUrl = thumbnailUrl,
+                        channelAvatarUrl = channelAvatarUrl
                     )
                 )
             }
@@ -463,5 +520,69 @@ class YouTubeDiscoveryRepository {
             if (fallbackUrl.isNotEmpty()) return fallbackUrl
         }
         return "https://i.ytimg.com/vi/$videoId/mqdefault.jpg"
+    }
+
+    private fun extractChannelAvatar(videoObj: JSONObject): String {
+        val fromLinkRenderer = videoObj
+            .optJSONObject("channelThumbnailSupportedRenderers")
+            ?.optJSONObject("channelThumbnailWithLinkRenderer")
+            ?.optJSONObject("thumbnail")
+            ?.optJSONArray("thumbnails")
+        pickBestAvatarUrl(fromLinkRenderer)?.let { return it }
+
+        val directThumbs = videoObj
+            .optJSONObject("channelThumbnail")
+            ?.optJSONArray("thumbnails")
+            ?: videoObj.optJSONObject("channelThumbnail")
+                ?.optJSONObject("channelThumbnailWithLinkRenderer")
+                ?.optJSONObject("thumbnail")
+                ?.optJSONArray("thumbnails")
+        pickBestAvatarUrl(directThumbs)?.let { return it }
+
+        val decoratedSources = videoObj
+            .optJSONObject("avatar")
+            ?.optJSONObject("decoratedAvatarViewModel")
+            ?.optJSONObject("avatar")
+            ?.optJSONObject("avatarViewModel")
+            ?.optJSONObject("image")
+            ?.optJSONArray("sources")
+        pickBestAvatarUrl(decoratedSources)?.let { return it }
+
+        return ""
+    }
+
+    private fun extractOwnerAvatarFromNextResponse(root: JSONObject): String {
+        val contents = root
+            .optJSONObject("contents")
+            ?.optJSONObject("twoColumnWatchNextResults")
+            ?.optJSONObject("results")
+            ?.optJSONObject("results")
+            ?.optJSONArray("contents")
+            ?: return ""
+
+        for (i in 0 until contents.length()) {
+            val ownerRenderer = contents.optJSONObject(i)
+                ?.optJSONObject("videoSecondaryInfoRenderer")
+                ?.optJSONObject("owner")
+                ?.optJSONObject("videoOwnerRenderer")
+                ?: continue
+            val thumbs = ownerRenderer.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+            pickBestAvatarUrl(thumbs)?.let { return it }
+        }
+        return ""
+    }
+
+    private fun pickBestAvatarUrl(array: JSONArray?): String? {
+        if (array == null || array.length() == 0) return null
+        for (i in array.length() - 1 downTo 0) {
+            val raw = array.optJSONObject(i)?.optString("url")?.trim().orEmpty()
+            val normalized = when {
+                raw.startsWith("https://", ignoreCase = true) -> raw
+                raw.startsWith("//") -> "https:$raw"
+                else -> ""
+            }
+            if (normalized.isNotBlank()) return normalized
+        }
+        return null
     }
 }

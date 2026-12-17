@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
@@ -58,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +70,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -84,6 +91,7 @@ import com.example.data.prefs.ShieldSettings
 import com.example.player.YouTubeUrlParser
 import com.example.ui.PlayerMode
 import com.example.ui.PlayerUiState
+import com.example.ui.components.ChannelAvatar
 import com.example.ui.components.CinemaVideoCard
 import com.example.ui.components.CommentItemCard
 import com.example.ui.components.CommentsHeaderControls
@@ -97,6 +105,7 @@ import com.example.ui.theme.CobaltBevelBright
 import com.example.ui.theme.CobaltBevelDeep
 import com.example.ui.theme.CobaltBevelMid
 import com.example.ui.theme.FrostedSkyLight
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -135,13 +144,17 @@ fun PlayerScreenOverlay(
     onLoadMoreComments: () -> Unit = {},
     onToggleCommentReplies: (String) -> Unit = {},
     onToggleLiveChatPause: () -> Unit = {},
-    onRefreshLiveChat: () -> Unit = {}
+    onRefreshLiveChat: () -> Unit = {},
+    externalDragOffsetY: Float = 0f,
+    externalPinchScale: Float = 1f
 ) {
     val video = playerState.activeVideo ?: return
     val isSaved = video.id in savedVideoIds
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     var shortcutBubbleExpanded by remember { mutableStateOf(false) }
+    val handleDragOffsetY = remember { Animatable(0f) }
 
     BackHandler(enabled = playerState.isExpanded) {
         when {
@@ -153,9 +166,30 @@ fun PlayerScreenOverlay(
 
     val latestOnMinimize by rememberUpdatedState(onMinimize)
 
+    // Combine top-handle finger drag + live WebView video vertical drag for 1:1 bouncy shrink/zoom
+    val combinedDownDragY = (handleDragOffsetY.value + externalDragOffsetY.coerceAtLeast(0f)).coerceAtLeast(0f)
+    val downProgress = (combinedDownDragY / 520f).coerceIn(0f, 1f)
+    val sheetScale = (1f - downProgress * 0.14f).coerceIn(0.86f, 1f)
+    val sheetCornerDp = (downProgress * 28f).dp
+
+    // Rubber-band zoom scale when swiping UP or 2-finger pinching on the video viewport
+    val upwardZoomBoost = if (externalDragOffsetY < 0f) {
+        ((-externalDragOffsetY) / 900f).coerceIn(0f, 0.14f)
+    } else {
+        0f
+    }
+    val liveViewportScale = (externalPinchScale + upwardZoomBoost).coerceIn(0.84f, 1.32f)
+
     Surface(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                translationY = combinedDownDragY
+                scaleX = sheetScale
+                scaleY = sheetScale
+                clip = downProgress > 0.01f
+                shape = RoundedCornerShape(sheetCornerDp)
+            }
             .testTag("player_expanded_screen"),
         color = MaterialTheme.colorScheme.background
     ) {
@@ -168,18 +202,54 @@ fun PlayerScreenOverlay(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Slim top swipe-down drag zone so video starts cleanly near top without hard-to-reach buttons
+            // Slim top swipe-down drag zone with live 1:1 finger tracking + bouncy spring release
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInput(Unit) {
-                        var totalDragY = 0f
                         detectVerticalDragGestures(
-                            onDragStart = { totalDragY = 0f },
-                            onVerticalDrag = { _, dragAmount -> totalDragY += dragAmount },
+                            onDragStart = {
+                                coroutineScope.launch { handleDragOffsetY.stop() }
+                            },
+                            onVerticalDrag = { _, dragAmount ->
+                                coroutineScope.launch {
+                                    val next = (handleDragOffsetY.value + dragAmount).coerceIn(0f, 700f)
+                                    handleDragOffsetY.snapTo(next)
+                                }
+                            },
                             onDragEnd = {
-                                if (totalDragY > 75f) {
-                                    latestOnMinimize()
+                                val currentOffset = handleDragOffsetY.value
+                                coroutineScope.launch {
+                                    if (currentOffset > 140f) {
+                                        handleDragOffsetY.animateTo(
+                                            targetValue = 420f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                        latestOnMinimize()
+                                        handleDragOffsetY.snapTo(0f)
+                                    } else {
+                                        handleDragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                coroutineScope.launch {
+                                    handleDragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
                                 }
                             }
                         )
@@ -189,9 +259,9 @@ fun PlayerScreenOverlay(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 38.dp, height = 4.dp)
+                        .size(width = 40.dp, height = 4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                 )
             }
 
@@ -206,7 +276,12 @@ fun PlayerScreenOverlay(
 
                 val playerViewport: @Composable (Modifier) -> Unit = { viewportModifier ->
                     Box(
-                        modifier = viewportModifier.background(Color.Black)
+                        modifier = viewportModifier
+                            .background(Color.Black)
+                            .graphicsLayer {
+                                scaleX = liveViewportScale
+                                scaleY = liveViewportScale
+                            }
                     ) {
                         videoSurfaceContent(Modifier.fillMaxSize())
 
@@ -391,31 +466,11 @@ fun PlayerScreenOverlay(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .background(
-                                                        Brush.linearGradient(
-                                                            listOf(
-                                                                CobaltBevelBright.copy(alpha = 0.34f),
-                                                                CobaltBevelMid.copy(alpha = 0.20f)
-                                                            )
-                                                        )
-                                                    )
-                                                    .border(
-                                                        1.dp,
-                                                        FrostedSkyLight.copy(alpha = 0.45f),
-                                                        RoundedCornerShape(12.dp)
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = video.channelName.take(1).uppercase(),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
+                                            ChannelAvatar(
+                                                channelName = video.channelName,
+                                                avatarUrl = video.channelAvatarUrl,
+                                                size = 38.dp
+                                            )
                                             Text(
                                                 text = video.channelName,
                                                 style = MaterialTheme.typography.titleMedium,
@@ -892,59 +947,147 @@ fun MiniPlayerBar(
 ) {
     val latestOnExpand by rememberUpdatedState(onExpand)
     val latestOnClose by rememberUpdatedState(onClose)
+    val coroutineScope = rememberCoroutineScope()
+    val dragOffsetY = remember { Animatable(0f) }
+
+    val upwardProgress = ((-dragOffsetY.value) / 220f).coerceIn(0f, 1f)
+    val liveScale = 1f + upwardProgress * 0.05f
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val miniShape = RoundedCornerShape(26.dp)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .graphicsLayer {
+                translationY = dragOffsetY.value
+                scaleX = liveScale
+                scaleY = liveScale
+            }
+            .clip(miniShape)
+            .background(
+                Brush.verticalGradient(
+                    if (isDarkSurface) {
+                        listOf(
+                            Color(0x52FFFFFF),
+                            Color(0x66161E30),
+                            Color(0x800C101C)
+                        )
+                    } else {
+                        listOf(
+                            Color(0xB8FFFFFF),
+                            Color(0x8CF1F8FF),
+                            Color(0xA6E2F0FF)
+                        )
+                    }
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isDarkSurface) 0.48f else 0.95f),
+                        FrostedSkyLight.copy(alpha = if (isDarkSurface) 0.22f else 0.55f),
+                        Color.White.copy(alpha = if (isDarkSurface) 0.14f else 0.35f)
+                    )
+                ),
+                shape = miniShape
+            )
             .pointerInput(Unit) {
-                var totalDragY = 0f
                 detectVerticalDragGestures(
-                    onDragStart = { totalDragY = 0f },
-                    onVerticalDrag = { _, dragAmount -> totalDragY += dragAmount },
+                    onDragStart = {
+                        coroutineScope.launch { dragOffsetY.stop() }
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        coroutineScope.launch {
+                            val next = (dragOffsetY.value + dragAmount).coerceIn(-240f, 160f)
+                            dragOffsetY.snapTo(next)
+                        }
+                    },
                     onDragEnd = {
-                        if (totalDragY < -60f) {
-                            latestOnExpand()
-                        } else if (totalDragY > 90f) {
-                            latestOnClose()
+                        val offset = dragOffsetY.value
+                        coroutineScope.launch {
+                            if (offset < -64f) {
+                                dragOffsetY.animateTo(
+                                    targetValue = -160f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                                latestOnExpand()
+                                dragOffsetY.snapTo(0f)
+                            } else if (offset > 85f) {
+                                dragOffsetY.animateTo(
+                                    targetValue = 160f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium
+                                    )
+                                )
+                                latestOnClose()
+                                dragOffsetY.snapTo(0f)
+                            } else {
+                                dragOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        coroutineScope.launch {
+                            dragOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                         }
                     }
                 )
             }
             .clickable(onClick = onExpand)
             .testTag("mini_player_bar"),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 4.dp
+        color = Color.Transparent,
+        shape = miniShape,
+        tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Subtle iOS Liquid Glass top drag indicator pill
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                CobaltBevelDeep,
-                                CobaltBevelBright,
-                                MaterialTheme.colorScheme.secondary
-                            )
-                        )
-                    )
-            )
+                    .padding(top = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(34.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = if (isDarkSurface) 0.34f else 0.55f))
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(end = 4.dp),
+                    .height(60.dp)
+                    .padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(start = 8.dp, top = 5.dp, bottom = 5.dp)
-                        .width(92.dp)
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .padding(start = 8.dp, top = 4.dp, bottom = 6.dp)
+                        .width(78.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(13.dp))
                         .background(Color(0xFF060C18))
-                        .border(1.dp, FrostedSkyLight.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                        .border(1.dp, Color.White.copy(alpha = 0.32f), RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     AsyncImage(

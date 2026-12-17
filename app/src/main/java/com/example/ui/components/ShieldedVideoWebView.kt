@@ -4,11 +4,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -87,13 +90,15 @@ private sealed interface GestureHudState {
     data class Seeking(val deltaSeconds: Int) : GestureHudState
     data object SwipeUpFullscreen : GestureHudState
     data object SwipeDownShrink : GestureHudState
+    data class PinchZoom(val fillScreen: Boolean) : GestureHudState
 }
 
 /**
- * Lightweight native FrameLayout wrapper around WebView that intercepts ONLY intentional swipes:
+ * Lightweight native FrameLayout wrapper around WebView that intercepts ONLY intentional swipes & pinches:
  * - Single taps pass straight through to WebView controls untouched.
  * - Horizontal drags scrub playback time smoothly (+/- seconds).
- * - Vertical drag UP triggers fullscreen; vertical drag DOWN exits fullscreen or minimizes.
+ * - Vertical drags stream live finger offset (dy) + release velocity for 1:1 bouncy shrink/zoom.
+ * - 2-finger pinch smoothly zooms between 16:9 Fit and Fill/Fullscreen with spring release.
  */
 private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
 
@@ -102,40 +107,88 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
     var onCommitSeekSeconds: ((Int) -> Unit)? = null
     var onSwipeUpFullscreen: (() -> Unit)? = null
     var onSwipeDownShrink: (() -> Unit)? = null
+    var onVerticalDragProgress: ((Float) -> Unit)? = null
+    var onVerticalDragEnd: ((Float, Float) -> Unit)? = null
+    var onPinchScaleLive: ((Float) -> Unit)? = null
+    var onPinchScaleEnd: ((Float) -> Unit)? = null
 
-    private val touchSlop = (ViewConfiguration.get(context).scaledTouchSlop * 1.6f).coerceAtLeast(24f)
+    private val touchSlop = (ViewConfiguration.get(context).scaledTouchSlop * 1.5f).coerceAtLeast(22f)
     private val density = context.resources.displayMetrics.density
     private val verticalCommitPx = 56f * density
     private val pxPerSecond = 6f * density
 
     private var downX = 0f
     private var downY = 0f
-    private var activeAxis = 0 // 0 = none, 1 = horizontal seek, 2 = vertical scale
+    private var activeAxis = 0 // 0 = none, 1 = horizontal seek, 2 = vertical scale/minimize, 3 = pinch zoom
     private var pendingSeekSeconds = 0
     private var lastVerticalDir = 0 // -1 = up, 1 = down
+    private var currentPinchScale = 1f
+    private var velocityTracker: VelocityTracker? = null
+
+    private val scaleDetector = ScaleGestureDetector(
+        context,
+        object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                if (!gesturesEnabled) return false
+                activeAxis = 3
+                currentPinchScale = 1f
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                currentPinchScale = (currentPinchScale * detector.scaleFactor).coerceIn(0.76f, 1.55f)
+                onPinchScaleLive?.invoke(currentPinchScale)
+                if (currentPinchScale > 1.07f) {
+                    onGestureHudChanged?.invoke(GestureHudState.PinchZoom(fillScreen = true))
+                } else if (currentPinchScale < 0.93f) {
+                    onGestureHudChanged?.invoke(GestureHudState.PinchZoom(fillScreen = false))
+                }
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                val finalScale = currentPinchScale
+                onPinchScaleEnd?.invoke(finalScale)
+                currentPinchScale = 1f
+                resetGesture()
+            }
+        }
+    )
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!gesturesEnabled) return false
+        if (ev.pointerCount >= 2) {
+            scaleDetector.onTouchEvent(ev)
+            if (scaleDetector.isInProgress) {
+                activeAxis = 3
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = ev.x
-                downY = ev.y
+                downX = ev.rawX
+                downY = ev.rawY
                 activeAxis = 0
                 pendingSeekSeconds = 0
                 lastVerticalDir = 0
+                velocityTracker?.recycle()
+                velocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
                 if (ev.pointerCount > 1) return false
-                val dx = ev.x - downX
-                val dy = ev.y - downY
+                velocityTracker?.addMovement(ev)
+                val dx = ev.rawX - downX
+                val dy = ev.rawY - downY
                 val absDx = abs(dx)
                 val absDy = abs(dy)
                 if (absDx > touchSlop && absDx > absDy * 1.25f) {
                     activeAxis = 1
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
-                } else if (absDy > touchSlop * 1.2f && absDy > absDx * 1.35f) {
+                } else if (absDy > touchSlop * 1.15f && absDy > absDx * 1.3f) {
                     activeAxis = 2
                     parent?.requestDisallowInterceptTouchEvent(true)
                     return true
@@ -143,6 +196,8 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
                 activeAxis = 0
+                velocityTracker?.recycle()
+                velocityTracker = null
             }
         }
         return false
@@ -150,11 +205,23 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (activeAxis == 3 || ev.pointerCount >= 2) {
+            scaleDetector.onTouchEvent(ev)
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+                if (activeAxis == 3) {
+                    onPinchScaleEnd?.invoke(currentPinchScale)
+                    currentPinchScale = 1f
+                    resetGesture()
+                }
+            }
+            return true
+        }
         if (activeAxis == 0) return super.onTouchEvent(ev)
+        velocityTracker?.addMovement(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
-                val dx = ev.x - downX
-                val dy = ev.y - downY
+                val dx = ev.rawX - downX
+                val dy = ev.rawY - downY
                 if (activeAxis == 1) {
                     val seconds = (dx / pxPerSecond).roundToInt().coerceIn(-180, 180)
                     if (seconds != pendingSeekSeconds) {
@@ -162,6 +229,7 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
                         onGestureHudChanged?.invoke(GestureHudState.Seeking(seconds))
                     }
                 } else if (activeAxis == 2) {
+                    onVerticalDragProgress?.invoke(dy)
                     if (dy < -verticalCommitPx * 0.55f) {
                         if (lastVerticalDir != -1) {
                             lastVerticalDir = -1
@@ -180,20 +248,29 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                val dy = ev.y - downY
+                val dy = ev.rawY - downY
+                velocityTracker?.computeCurrentVelocity(1000)
+                val velocityY = velocityTracker?.yVelocity ?: 0f
                 if (activeAxis == 1 && pendingSeekSeconds != 0) {
                     onCommitSeekSeconds?.invoke(pendingSeekSeconds)
                 } else if (activeAxis == 2) {
-                    if (dy < -verticalCommitPx) {
-                        onSwipeUpFullscreen?.invoke()
-                    } else if (dy > verticalCommitPx) {
-                        onSwipeDownShrink?.invoke()
+                    val handledByLiveDrag = onVerticalDragEnd != null
+                    onVerticalDragEnd?.invoke(dy, velocityY)
+                    if (!handledByLiveDrag) {
+                        if (dy < -verticalCommitPx || velocityY < -900f) {
+                            onSwipeUpFullscreen?.invoke()
+                        } else if (dy > verticalCommitPx || velocityY > 900f) {
+                            onSwipeDownShrink?.invoke()
+                        }
                     }
                 }
                 resetGesture()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (activeAxis == 2) {
+                    onVerticalDragEnd?.invoke(0f, 0f)
+                }
                 resetGesture()
                 return true
             }
@@ -205,6 +282,8 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
         activeAxis = 0
         pendingSeekSeconds = 0
         lastVerticalDir = 0
+        velocityTracker?.recycle()
+        velocityTracker = null
         parent?.requestDisallowInterceptTouchEvent(false)
         onGestureHudChanged?.invoke(GestureHudState.Idle)
     }
@@ -260,6 +339,7 @@ fun ShieldedVideoWebView(
     audioOnlyMode: Boolean,
     isFullscreen: Boolean,
     pureFocusMode: Boolean = false,
+    videoFillMode: Boolean = false,
     gesturesEnabled: Boolean,
     pauseSignalCounter: Int,
     playPauseToggleCounter: Int,
@@ -275,6 +355,10 @@ fun ShieldedVideoWebView(
     onGestureSeekSeconds: (Int) -> Unit,
     onSwipeUpFullscreen: () -> Unit,
     onSwipeDownShrink: () -> Unit,
+    onVerticalDragProgress: ((Float) -> Unit)? = null,
+    onVerticalDragEnd: ((Float, Float) -> Unit)? = null,
+    onPinchScaleLive: ((Float) -> Unit)? = null,
+    onPinchScaleEnd: ((Float) -> Unit)? = null,
     onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
     modifier: Modifier = Modifier
@@ -284,6 +368,7 @@ fun ShieldedVideoWebView(
     val latestLoop by rememberUpdatedState(isLooping)
     val latestAudioOnly by rememberUpdatedState(audioOnlyMode)
     val latestPureFocus by rememberUpdatedState(pureFocusMode)
+    val latestVideoFill by rememberUpdatedState(videoFillMode)
     val latestVideoId by rememberUpdatedState(videoId)
     val latestMode by rememberUpdatedState(mode)
     val latestOnAdBlocked by rememberUpdatedState(onAdBlocked)
@@ -295,6 +380,10 @@ fun ShieldedVideoWebView(
     val latestOnGestureSeek by rememberUpdatedState(onGestureSeekSeconds)
     val latestOnSwipeUp by rememberUpdatedState(onSwipeUpFullscreen)
     val latestOnSwipeDown by rememberUpdatedState(onSwipeDownShrink)
+    val latestOnVerticalDragProgress by rememberUpdatedState(onVerticalDragProgress)
+    val latestOnVerticalDragEnd by rememberUpdatedState(onVerticalDragEnd)
+    val latestOnPinchScaleLive by rememberUpdatedState(onPinchScaleLive)
+    val latestOnPinchScaleEnd by rememberUpdatedState(onPinchScaleEnd)
     val latestOnEnterFs by rememberUpdatedState(onEnterFullscreen)
     val latestOnExitFs by rememberUpdatedState(onExitFullscreen)
 
@@ -330,6 +419,14 @@ fun ShieldedVideoWebView(
         WebViewStabilityHelper.destroyLiveWebView(view, "PurePlayBridge")
     }
 
+    fun isDeviceAudioAudible(context: Context): Boolean {
+        return runCatching {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (audioManager == null) true
+            else audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) > 0
+        }.getOrDefault(true)
+    }
+
     fun injectRuntimeEnhancements(
         view: WebView,
         modeForPage: PlayerMode,
@@ -337,8 +434,14 @@ fun ShieldedVideoWebView(
         loop: Boolean,
         bgEnabled: Boolean,
         audioOnly: Boolean,
-        pureFocus: Boolean
+        pureFocus: Boolean,
+        fillMode: Boolean
     ) {
+        val clampedSpeed = speed.coerceIn(0.25f, 3.0f)
+        val shouldAutoUnmute = isDeviceAudioAudible(view.context)
+        val objectFitValue = if (fillMode) "cover" else "contain"
+        val safeVideoIdForJs = latestVideoId.replace("'", "")
+
         val bgJs = if (bgEnabled) {
             """
             if (!window.__nonePlayBgHooked) {
@@ -353,10 +456,15 @@ fun ShieldedVideoWebView(
             """.trimIndent()
         } else ""
 
-        // Keep Clean Web viewport focused strictly on the video player and prune hidden below-the-fold
-        // YouTube DOM/thumbnail nodes to cut Chromium renderer RAM by ~45% and prevent code -1 OOM crashes.
-        val cleanWebViewportJs = if (modeForPage == PlayerMode.CLEAN_WEB) {
-            """
+        // Force edge-to-edge 100vw x 100vh framing so m.youtube.com & embed never shrink the video
+        // into a tiny letterboxed rectangle with black side/bottom bars, and support 16:9 Fit / Fill toggle.
+        val framingCss = if (modeForPage == PlayerMode.CLEAN_WEB) {
+            "ytm-mobile-topbar-renderer, .mobile-topbar-header, ytm-pivot-bar-renderer, ytm-consent-bump-v2-renderer, ytm-mealbar-promo-renderer, ytm-promoted-sparkles-web-renderer, .watch-below-the-player, .open-app-button, ytm-app > .sticky-player-spacer { display: none !important; } html, body, ytm-app, ytm-watch { background: #000 !important; margin: 0 !important; padding: 0 !important; width: 100% !important; height: 100% !important; overflow: hidden !important; touch-action: manipulation !important; } #player-container-id, .player-container, #player, .player-size, #movie_player, .html5-video-player, .html5-video-container { position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100vw !important; height: 100vh !important; max-width: 100vw !important; max-height: 100vh !important; min-height: 100vh !important; margin: 0 !important; padding: 0 !important; background: #000 !important; } video.html5-main-video, #movie_player video, video { position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; max-width: 100vw !important; max-height: 100vh !important; object-fit: $objectFitValue !important; background: #000 !important; } .player-controls-content, .ytp-chrome-bottom, .ytp-chrome-top, .player-controls-top, .player-controls-bottom, .player-controls-middle { z-index: 20 !important; }"
+        } else {
+            "html, body, #player, #movie_player, .html5-video-player, .html5-video-container { margin: 0 !important; padding: 0 !important; width: 100vw !important; height: 100vh !important; overflow: hidden !important; background: #000 !important; } video.html5-main-video, video { position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; object-fit: $objectFitValue !important; background: #000 !important; }"
+        }
+
+        val cleanWebViewportJs = """
             var vpStyleId = 'noneplay-clean-web-vp';
             var vpStyle = document.getElementById(vpStyleId);
             if (!vpStyle) {
@@ -364,7 +472,38 @@ fun ShieldedVideoWebView(
               vpStyle.id = vpStyleId;
               (document.head || document.documentElement).appendChild(vpStyle);
             }
-            vpStyle.textContent = 'ytm-mobile-topbar-renderer, .mobile-topbar-header, ytm-pivot-bar-renderer, ytm-consent-bump-v2-renderer, ytm-mealbar-promo-renderer, ytm-promoted-sparkles-web-renderer, .watch-below-the-player, .open-app-button { display: none !important; } #player-container-id, .player-container { top: 0 !important; margin-top: 0 !important; } html, body { background: #000 !important; overflow: hidden !important; touch-action: manipulation !important; }';
+            vpStyle.textContent = '$framingCss';
+            var enforceVideoFraming = function() {
+              try {
+                var vEl = document.querySelector('video.html5-main-video') || document.querySelector('video');
+                if (vEl) {
+                  vEl.style.setProperty('position', 'fixed', 'important');
+                  vEl.style.setProperty('top', '0px', 'important');
+                  vEl.style.setProperty('left', '0px', 'important');
+                  vEl.style.setProperty('width', '100vw', 'important');
+                  vEl.style.setProperty('height', '100vh', 'important');
+                  vEl.style.setProperty('object-fit', '$objectFitValue', 'important');
+                }
+                var pc = document.getElementById('player-container-id') || document.querySelector('.player-container');
+                if (pc) {
+                  pc.style.setProperty('position', 'fixed', 'important');
+                  pc.style.setProperty('top', '0px', 'important');
+                  pc.style.setProperty('left', '0px', 'important');
+                  pc.style.setProperty('width', '100vw', 'important');
+                  pc.style.setProperty('height', '100vh', 'important');
+                }
+              } catch (e) {}
+            };
+            enforceVideoFraming();
+            if (!window.__nonePlayFramingObserverArmed) {
+              window.__nonePlayFramingObserverArmed = true;
+              window.addEventListener('resize', enforceVideoFraming);
+              setTimeout(enforceVideoFraming, 350);
+              setTimeout(enforceVideoFraming, 1100);
+              setTimeout(enforceVideoFraming, 2400);
+            }
+        """.trimIndent() + if (modeForPage == PlayerMode.CLEAN_WEB) {
+            """
             if (!window.__nonePlayDomPrunerArmed) {
               window.__nonePlayDomPrunerArmed = true;
               var pruneHeavyDom = function() {
@@ -378,6 +517,54 @@ fun ShieldedVideoWebView(
               setTimeout(pruneHeavyDom, 1400);
               setTimeout(pruneHeavyDom, 3500);
             }
+            """.trimIndent()
+        } else ""
+
+        // Auto-unmute on video open whenever Android STREAM_MUSIC volume > 0 so users never have to tap
+        // YouTube's "NHẤN ĐỂ BẬT TIẾNG" overlay every time they play a video, while still respecting
+        // manual mute toggles after initial startup.
+        val autoUnmuteJs = if (shouldAutoUnmute) {
+            """
+            if (window.__nonePlayUnmuteVideoId !== '$safeVideoIdForJs') {
+              window.__nonePlayUnmuteVideoId = '$safeVideoIdForJs';
+              window.__nonePlayUnmuteUntil = Date.now() + 4000;
+              window.__nonePlayUserMutedManually = false;
+            }
+            var performAutoUnmute = function() {
+              try {
+                if (window.__nonePlayUserMutedManually) return;
+                if (Date.now() > (window.__nonePlayUnmuteUntil || 0)) return;
+                var vid = document.querySelector('video');
+                var mp = document.getElementById('movie_player');
+                var wasMuted = (vid && (vid.muted || vid.volume < 0.05)) || (mp && typeof mp.isMuted === 'function' && mp.isMuted());
+                if (mp && typeof mp.unMute === 'function') {
+                  try { mp.unMute(); } catch (e) {}
+                  if (typeof mp.setVolume === 'function') { try { mp.setVolume(100); } catch (e) {} }
+                }
+                if (vid) {
+                  if (vid.muted) vid.muted = false;
+                  if (vid.volume < 0.05) vid.volume = 1.0;
+                }
+                var unmuteBtns = document.querySelectorAll('.ytp-unmute, button.ytp-unmute, .ytm-mute-button, .ytp-muted-autoplay-endscreen-overlay, button[aria-label*="bật tiếng" i], button[aria-label*="unmute" i]');
+                for (var b = 0; b < unmuteBtns.length; b++) {
+                  var btn = unmuteBtns[b];
+                  if (btn && btn.offsetParent !== null) {
+                    var label = ((btn.getAttribute('aria-label') || '') + ' ' + (btn.innerText || '')).toLowerCase();
+                    if (btn.classList.contains('ytp-unmute') || label.indexOf('bật tiếng') >= 0 || label.indexOf('unmute') >= 0 || wasMuted) {
+                      try { btn.click(); } catch (e) {}
+                    }
+                  }
+                }
+                if (vid && vid.muted) vid.muted = false;
+                if (vid && vid.paused && vid.readyState >= 2) {
+                  try { var pr = vid.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {}
+                }
+              } catch (e) {}
+            };
+            performAutoUnmute();
+            setTimeout(performAutoUnmute, 300);
+            setTimeout(performAutoUnmute, 900);
+            setTimeout(performAutoUnmute, 1800);
             """.trimIndent()
         } else ""
 
@@ -467,13 +654,15 @@ fun ShieldedVideoWebView(
         val js = """
             (function() {
               try {
+                window.__nonePlayTargetSpeed = $clampedSpeed;
                 $bgJs
                 $cleanWebViewportJs
                 $pureFocusStyleJs
                 $embedCheckJs
+                $autoUnmuteJs
                 var v = document.querySelector('video');
                 if (v) {
-                  v.playbackRate = $speed;
+                  v.playbackRate = window.__nonePlayTargetSpeed;
                   v.loop = $loop;
                   v.style.visibility = '$visibilityValue';
                   if (!v.__nonePlayEndedHooked) {
@@ -484,7 +673,25 @@ fun ShieldedVideoWebView(
                       }
                     });
                     v.addEventListener('play', function() {
+                      if (window.__nonePlayTargetSpeed && Math.abs(v.playbackRate - window.__nonePlayTargetSpeed) > 0.02) {
+                        v.playbackRate = window.__nonePlayTargetSpeed;
+                      }
+                      if (typeof performAutoUnmute === 'function') performAutoUnmute();
                       if (window.PurePlayBridge) window.PurePlayBridge.onPlaybackStateChanged(true);
+                    });
+                    v.addEventListener('loadedmetadata', function() {
+                      if (window.__nonePlayTargetSpeed) v.playbackRate = window.__nonePlayTargetSpeed;
+                      if (typeof performAutoUnmute === 'function') performAutoUnmute();
+                      if (typeof enforceVideoFraming === 'function') enforceVideoFraming();
+                    });
+                    v.addEventListener('canplay', function() {
+                      if (typeof performAutoUnmute === 'function') performAutoUnmute();
+                      if (typeof enforceVideoFraming === 'function') enforceVideoFraming();
+                    });
+                    v.addEventListener('ratechange', function() {
+                      if (window.__nonePlayTargetSpeed && Math.abs(v.playbackRate - window.__nonePlayTargetSpeed) > 0.02) {
+                        v.playbackRate = window.__nonePlayTargetSpeed;
+                      }
                     });
                     v.addEventListener('pause', function() {
                       if (window.PurePlayBridge) window.PurePlayBridge.onPlaybackStateChanged(false);
@@ -556,6 +763,7 @@ fun ShieldedVideoWebView(
         isLooping,
         audioOnlyMode,
         pureFocusMode,
+        videoFillMode,
         shieldSettings.backgroundPlayEnabled,
         mode,
         webViewRef
@@ -569,7 +777,8 @@ fun ShieldedVideoWebView(
             isLooping,
             shieldSettings.backgroundPlayEnabled,
             audioOnlyMode,
-            pureFocusMode
+            pureFocusMode,
+            videoFillMode
         )
     }
 
@@ -714,6 +923,21 @@ fun ShieldedVideoWebView(
                     this.onCommitSeekSeconds = { delta -> latestOnGestureSeek(delta) }
                     this.onSwipeUpFullscreen = { latestOnSwipeUp() }
                     this.onSwipeDownShrink = { latestOnSwipeDown() }
+                    this.onVerticalDragProgress = { dy -> latestOnVerticalDragProgress?.invoke(dy) }
+                    this.onVerticalDragEnd = { dy, velocityY ->
+                        val liveEnd = latestOnVerticalDragEnd
+                        if (liveEnd != null) {
+                            liveEnd.invoke(dy, velocityY)
+                        } else {
+                            if (dy < -56f * resources.displayMetrics.density || velocityY < -900f) {
+                                latestOnSwipeUp()
+                            } else if (dy > 56f * resources.displayMetrics.density || velocityY > 900f) {
+                                latestOnSwipeDown()
+                            }
+                        }
+                    }
+                    this.onPinchScaleLive = { scale -> latestOnPinchScaleLive?.invoke(scale) }
+                    this.onPinchScaleEnd = { scale -> latestOnPinchScaleEnd?.invoke(scale) }
                 }
 
                 WebViewStabilityHelper.prepareMemoryForWebView(context)
@@ -743,8 +967,9 @@ fun ShieldedVideoWebView(
                         javaScriptEnabled = true
                         domStorageEnabled = true
                         mediaPlaybackRequiresUserGesture = false
-                        useWideViewPort = true
-                        loadWithOverviewMode = true
+                        // Match exact WebView DIP viewport (1:1) so m.youtube.com never shrinks into a tiny centered box
+                        useWideViewPort = false
+                        loadWithOverviewMode = false
                         builtInZoomControls = false
                         displayZoomControls = false
                         setSupportMultipleWindows(false)
@@ -953,7 +1178,8 @@ fun ShieldedVideoWebView(
                                 latestLoop,
                                 latestSettings.backgroundPlayEnabled,
                                 latestAudioOnly,
-                                latestPureFocus
+                                latestPureFocus,
+                                latestVideoFill
                             )
                         }
 
@@ -1325,6 +1551,22 @@ fun ShieldedVideoWebView(
                                 text = stringResource(
                                     if (isFullscreen) R.string.action_exit_fullscreen
                                     else R.string.gesture_hud_minimize
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                        }
+                        is GestureHudState.PinchZoom -> {
+                            Icon(
+                                imageVector = if (state.fillScreen) Icons.Filled.Fullscreen else Icons.Filled.FullscreenExit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (state.fillScreen) R.string.player_aspect_fill
+                                    else R.string.player_aspect_fit
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = androidx.compose.ui.graphics.Color.White

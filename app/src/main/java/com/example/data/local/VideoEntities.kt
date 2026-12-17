@@ -12,7 +12,8 @@ data class WatchHistoryEntity(
     val duration: String,
     val viewsText: String,
     val thumbnailUrl: String,
-    val watchedAt: Long = System.currentTimeMillis()
+    val watchedAt: Long = System.currentTimeMillis(),
+    val channelAvatarUrl: String = ""
 ) {
     fun toVideoItem() = VideoItem(
         id = videoId,
@@ -20,7 +21,8 @@ data class WatchHistoryEntity(
         channelName = channelName,
         duration = duration,
         viewsText = viewsText,
-        thumbnailUrl = thumbnailUrl
+        thumbnailUrl = thumbnailUrl,
+        channelAvatarUrl = channelAvatarUrl
     )
 }
 
@@ -32,7 +34,8 @@ data class SavedVideoEntity(
     val duration: String,
     val viewsText: String,
     val thumbnailUrl: String,
-    val savedAt: Long = System.currentTimeMillis()
+    val savedAt: Long = System.currentTimeMillis(),
+    val channelAvatarUrl: String = ""
 ) {
     fun toVideoItem() = VideoItem(
         id = videoId,
@@ -40,7 +43,8 @@ data class SavedVideoEntity(
         channelName = channelName,
         duration = duration,
         viewsText = viewsText,
-        thumbnailUrl = thumbnailUrl
+        thumbnailUrl = thumbnailUrl,
+        channelAvatarUrl = channelAvatarUrl
     )
 }
 

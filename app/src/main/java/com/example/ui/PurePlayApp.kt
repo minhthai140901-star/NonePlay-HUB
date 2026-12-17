@@ -16,11 +16,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,17 +38,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -75,8 +90,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -107,8 +126,9 @@ import com.example.ui.components.ShieldedVideoWebView
 import com.example.ui.components.SleepTimerSheet
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import com.example.ui.theme.CobaltBevelBright
+import com.example.ui.theme.CobaltBevelDeep
+import com.example.ui.theme.CobaltBevelMid
 import com.example.ui.theme.FrostedSkyLight
 import com.example.ui.screens.DiscoverScreen
 import com.example.ui.screens.LibraryScreen
@@ -119,6 +139,7 @@ import com.example.ui.screens.SubscriptionsScreen
 import com.example.ui.screens.WebYouTubeScreen
 import com.example.ui.theme.PurePlayTheme
 import com.example.util.DisplayOptimizationHelper
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -390,6 +411,10 @@ fun PurePlayApp(
 
     LocalizedAppContent(language = shieldSettings.language) {
         PurePlayTheme(themeMode = shieldSettings.themeMode) {
+            val gestureScope = rememberCoroutineScope()
+            val playerLiveDragY = remember { Animatable(0f) }
+            val playerLivePinchScale = remember { Animatable(1f) }
+
             // Persistent Movable Video WebView Surface across Expanded, Minimized, Fullscreen, and PiP!
             val movablePlayerSurface = remember {
                 movableContentOf<Modifier> { surfaceModifier ->
@@ -407,6 +432,7 @@ fun PurePlayApp(
                             audioOnlyMode = currentPlayer.audioOnlyMode,
                             isFullscreen = currentPlayer.isFullscreen || currentPlayer.isPureFocusMode,
                             pureFocusMode = currentPlayer.isPureFocusMode,
+                            videoFillMode = currentPlayer.videoFillMode,
                             gesturesEnabled = !isInPipMode,
                             pauseSignalCounter = currentPlayer.pauseSignalCounter,
                             playPauseToggleCounter = currentPlayer.playPauseToggleCounter,
@@ -430,6 +456,75 @@ fun PurePlayApp(
                                     exitFullscreenCompletely()
                                 } else {
                                     viewModel.minimizePlayer()
+                                }
+                            },
+                            onVerticalDragProgress = { dy ->
+                                gestureScope.launch {
+                                    playerLiveDragY.snapTo(dy.coerceIn(-220f, 680f))
+                                }
+                            },
+                            onVerticalDragEnd = { dy, velocityY ->
+                                gestureScope.launch {
+                                    val isCurrentlyFs = currentPlayer.isFullscreen ||
+                                        currentPlayer.isPureFocusMode ||
+                                        customFullscreenView != null
+                                    if (!isCurrentlyFs && (dy < -130f || velocityY < -950f)) {
+                                        playerLiveDragY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                        viewModel.setFullscreen(true)
+                                    } else if (dy > 150f || velocityY > 950f) {
+                                        if (isCurrentlyFs) {
+                                            exitFullscreenCompletely()
+                                        } else {
+                                            playerLiveDragY.animateTo(
+                                                targetValue = 420f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                            viewModel.minimizePlayer()
+                                        }
+                                        playerLiveDragY.snapTo(0f)
+                                    } else {
+                                        playerLiveDragY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            onPinchScaleLive = { scale ->
+                                gestureScope.launch {
+                                    playerLivePinchScale.snapTo(scale.coerceIn(0.82f, 1.38f))
+                                }
+                            },
+                            onPinchScaleEnd = { finalScale ->
+                                gestureScope.launch {
+                                    if (finalScale > 1.12f) {
+                                        viewModel.setVideoFillMode(true)
+                                    } else if (finalScale < 0.88f) {
+                                        if (currentPlayer.videoFillMode) {
+                                            viewModel.setVideoFillMode(false)
+                                        } else if (currentPlayer.isFullscreen || currentPlayer.isPureFocusMode) {
+                                            exitFullscreenCompletely()
+                                        }
+                                    }
+                                    playerLivePinchScale.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
                                 }
                             },
                             onEnterFullscreen = { view, cb ->
@@ -541,78 +636,276 @@ fun PurePlayApp(
                                         }
                                     }
 
+                                    // Ultra-slim 5-icon Icon-only iOS 26 Liquid Glass Capsule Bottom Dock with spring-sliding active droplet lens
+                                    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                                    val dockShape = RoundedCornerShape(30.dp)
+                                    val activeSlotIndex = when (selectedTab) {
+                                        MainTab.HOME -> 0
+                                        MainTab.SUBSCRIPTIONS -> 1
+                                        MainTab.WEB_YT -> 3
+                                        MainTab.YOU -> 4
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(1.dp)
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        Color.Transparent,
-                                                        FrostedSkyLight.copy(alpha = 0.45f),
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                                        Color.Transparent
-                                                    )
-                                                )
-                                            )
-                                    )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surface,
-                                        tonalElevation = 0.dp,
-                                        modifier = Modifier.fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Row(
+                                        BoxWithConstraints(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .navigationBarsPadding()
-                                                .selectableGroup()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            horizontalArrangement = Arrangement.SpaceEvenly,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            navDestinations.forEach { dest ->
-                                                val isSelected = selectedTab == dest.tab && !isSearchOpen
-                                                val labelText = stringResource(dest.labelRes)
-                                                val interactionSource = remember { MutableInteractionSource() }
-                                                Column(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 68.dp)
-                                                        .clip(RoundedCornerShape(16.dp))
-                                                        .selectable(
-                                                            selected = isSelected,
-                                                            onClick = { viewModel.selectTab(dest.tab) },
-                                                            role = Role.Tab,
-                                                            interactionSource = interactionSource,
-                                                            indication = ripple(bounded = true)
-                                                        )
-                                                        .padding(vertical = 4.dp)
-                                                        .testTag(dest.testTag),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.Center
-                                                ) {
-                                                    GlassNavTabIcon(
-                                                        icon = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                                                        contentDescription = labelText,
-                                                        selected = isSelected,
-                                                        tileSize = 46.dp,
-                                                        iconSize = 24.dp,
-                                                        cornerRadius = 14.dp
-                                                    )
-                                                    Spacer(modifier = Modifier.height(5.dp))
-                                                    Text(
-                                                        text = labelText,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                                        color = if (isSelected) {
-                                                            MaterialTheme.colorScheme.primary
+                                                .height(56.dp)
+                                                .shadow(
+                                                    elevation = 18.dp,
+                                                    shape = dockShape,
+                                                    ambientColor = CobaltBevelMid.copy(alpha = 0.22f),
+                                                    spotColor = Color.Black.copy(alpha = 0.45f)
+                                                )
+                                                .clip(dockShape)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        if (isDarkSurface) {
+                                                            listOf(
+                                                                Color(0x38FFFFFF),
+                                                                Color(0x32101624),
+                                                                Color(0x460A0E18)
+                                                            )
                                                         } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        },
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Ellipsis
+                                                            listOf(
+                                                                Color(0x78FFFFFF),
+                                                                Color(0x4CF1F8FF),
+                                                                Color(0x64E2F0FF)
+                                                            )
+                                                        }
                                                     )
+                                                )
+                                                .border(
+                                                    width = 1.15.dp,
+                                                    brush = Brush.verticalGradient(
+                                                        listOf(
+                                                            Color.White.copy(alpha = if (isDarkSurface) 0.68f else 0.96f),
+                                                            FrostedSkyLight.copy(alpha = if (isDarkSurface) 0.34f else 0.62f),
+                                                            Color.White.copy(alpha = if (isDarkSurface) 0.24f else 0.52f)
+                                                        )
+                                                    ),
+                                                    shape = dockShape
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 5.dp)
+                                        ) {
+                                            // Curved mirror specular top reflection arc
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopCenter)
+                                                    .fillMaxWidth(0.92f)
+                                                    .height(18.dp)
+                                                    .clip(RoundedCornerShape(24.dp))
+                                                    .then(
+                                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                            Modifier.blur(6.dp)
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    )
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                Color.White.copy(alpha = if (isDarkSurface) 0.32f else 0.58f),
+                                                                Color.Transparent
+                                                            )
+                                                        )
+                                                    )
+                                            )
+
+                                            val slotWidth = maxWidth / 5f
+                                            var dropletStretching by remember { mutableStateOf(false) }
+                                            LaunchedEffect(activeSlotIndex) {
+                                                dropletStretching = true
+                                                delay(175L)
+                                                dropletStretching = false
+                                            }
+                                            val dropletScaleX by animateFloatAsState(
+                                                targetValue = if (dropletStretching) 1.28f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                ),
+                                                label = "liquid_droplet_scale_x"
+                                            )
+                                            val dropletScaleY by animateFloatAsState(
+                                                targetValue = if (dropletStretching) 0.84f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                ),
+                                                label = "liquid_droplet_scale_y"
+                                            )
+                                            val lensOffset by animateDpAsState(
+                                                targetValue = slotWidth * activeSlotIndex,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                ),
+                                                label = "liquid_glass_dock_lens"
+                                            )
+
+                                            // Sliding Elastic Liquid Glass Active Droplet Pill
+                                            if (!isSearchOpen) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(x = lensOffset)
+                                                        .width(slotWidth)
+                                                        .fillMaxHeight()
+                                                        .padding(horizontal = 2.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = dropletScaleX
+                                                            scaleY = dropletScaleY
+                                                        }
+                                                        .clip(RoundedCornerShape(24.dp))
+                                                        .background(
+                                                            Brush.verticalGradient(
+                                                                if (isDarkSurface) {
+                                                                    listOf(
+                                                                        Color.White.copy(alpha = 0.34f),
+                                                                        CobaltBevelBright.copy(alpha = 0.16f),
+                                                                        Color.White.copy(alpha = 0.14f)
+                                                                    )
+                                                                } else {
+                                                                    listOf(
+                                                                        Color.White.copy(alpha = 0.86f),
+                                                                        Color(0x96DAECFF),
+                                                                        Color.White.copy(alpha = 0.68f)
+                                                                    )
+                                                                }
+                                                            )
+                                                        )
+                                                        .border(
+                                                            width = 1.dp,
+                                                            brush = Brush.verticalGradient(
+                                                                listOf(
+                                                                    Color.White.copy(alpha = if (isDarkSurface) 0.72f else 0.98f),
+                                                                    FrostedSkyLight.copy(alpha = if (isDarkSurface) 0.34f else 0.56f)
+                                                                )
+                                                            ),
+                                                            shape = RoundedCornerShape(24.dp)
+                                                        )
+                                                )
+                                            }
+
+                                            // 5 Icon-Only Slots: [Home] [Subscriptions] [+] [Browser] [Avatar N]
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .selectableGroup(),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                navDestinations.forEachIndexed { index, dest ->
+                                                    if (index == 2) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .fillMaxHeight(),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(42.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(
+                                                                        Brush.verticalGradient(
+                                                                            if (isDarkSurface) {
+                                                                                listOf(
+                                                                                    Color.White.copy(alpha = 0.22f),
+                                                                                    Color.White.copy(alpha = 0.07f)
+                                                                                )
+                                                                            } else {
+                                                                                listOf(
+                                                                                    Color.White.copy(alpha = 0.86f),
+                                                                                    Color(0xA6E1F0FF)
+                                                                                )
+                                                                            }
+                                                                        )
+                                                                    )
+                                                                    .border(
+                                                                        width = 0.9.dp,
+                                                                        brush = Brush.verticalGradient(
+                                                                            listOf(
+                                                                                Color.White.copy(alpha = if (isDarkSurface) 0.46f else 0.95f),
+                                                                                FrostedSkyLight.copy(alpha = 0.22f)
+                                                                            )
+                                                                        ),
+                                                                        shape = CircleShape
+                                                                    )
+                                                                    .clickable(onClick = viewModel::openPasteDialog)
+                                                                    .testTag("nav_quick_paste_button"),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Filled.Add,
+                                                                    contentDescription = stringResource(R.string.action_paste_link),
+                                                                    tint = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                                    modifier = Modifier.size(21.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+
+                                                    val isSelected = selectedTab == dest.tab && !isSearchOpen
+                                                    val labelText = stringResource(dest.labelRes)
+                                                    val interactionSource = remember { MutableInteractionSource() }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .fillMaxHeight()
+                                                            .clip(RoundedCornerShape(24.dp))
+                                                            .selectable(
+                                                                selected = isSelected,
+                                                                onClick = { viewModel.selectTab(dest.tab) },
+                                                                role = Role.Tab,
+                                                                interactionSource = interactionSource,
+                                                                indication = ripple(bounded = true)
+                                                            )
+                                                            .testTag(dest.testTag),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (dest.tab == MainTab.YOU) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(28.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(
+                                                                        Brush.linearGradient(
+                                                                            listOf(CobaltBevelBright, CobaltBevelDeep)
+                                                                        )
+                                                                    )
+                                                                    .border(
+                                                                        width = if (isSelected) 1.6.dp else 1.dp,
+                                                                        color = Color.White.copy(alpha = if (isSelected) 0.95f else 0.50f),
+                                                                        shape = CircleShape
+                                                                    ),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text(
+                                                                    text = "N",
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = Color.White
+                                                                )
+                                                            }
+                                                        } else {
+                                                            Icon(
+                                                                imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
+                                                                contentDescription = labelText,
+                                                                tint = if (isSelected) {
+                                                                    if (isDarkSurface) Color.White else MaterialTheme.colorScheme.primary
+                                                                } else {
+                                                                    if (isDarkSurface) Color.White.copy(alpha = 0.72f)
+                                                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                                                },
+                                                                modifier = Modifier.size(23.dp)
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -836,7 +1129,14 @@ fun PurePlayApp(
                                     else "fullscreen_screen"
                                 )
                         ) {
-                            playerSurface(Modifier.fillMaxSize())
+                            playerSurface(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = playerLivePinchScale.value
+                                        scaleY = playerLivePinchScale.value
+                                    }
+                            )
                             if (playerState.isPureFocusMode) {
                                 PureFocusFullscreenChrome(
                                     onExitPureFocus = { exitFullscreenCompletely() }
@@ -850,6 +1150,20 @@ fun PurePlayApp(
                                         .padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    GlassIconButton(
+                                        icon = Icons.Filled.AspectRatio,
+                                        contentDescription = stringResource(
+                                            if (playerState.videoFillMode) R.string.player_aspect_fill
+                                            else R.string.player_aspect_fit
+                                        ),
+                                        onClick = viewModel::toggleVideoFillMode,
+                                        selected = playerState.videoFillMode,
+                                        tileSize = 40.dp,
+                                        iconSize = 20.dp,
+                                        modifier = Modifier
+                                            .padding(end = 6.dp)
+                                            .testTag("fullscreen_aspect_ratio_button")
+                                    )
                                     GlassIconButton(
                                         icon = Icons.Filled.CenterFocusStrong,
                                         contentDescription = stringResource(R.string.player_pure_focus_mode),
@@ -922,7 +1236,9 @@ fun PurePlayApp(
                             onLoadMoreComments = viewModel::loadMoreComments,
                             onToggleCommentReplies = viewModel::toggleCommentReplies,
                             onToggleLiveChatPause = viewModel::toggleLiveChatPause,
-                            onRefreshLiveChat = viewModel::refreshLiveChat
+                            onRefreshLiveChat = viewModel::refreshLiveChat,
+                            externalDragOffsetY = playerLiveDragY.value,
+                            externalPinchScale = playerLivePinchScale.value
                         )
                     }
                 }
@@ -1043,7 +1359,11 @@ fun PurePlayApp(
                         onOpenEq = viewModel::openEqSheet,
                         onOpenSleepTimer = viewModel::openSleepTimerSheet,
                         onToggleEcoMode = viewModel::setEcoModeEnabled,
-                        onDismiss = viewModel::dismissQuickSettingsSheet
+                        onDismiss = viewModel::dismissQuickSettingsSheet,
+                        playbackSpeed = playerState.playbackSpeed,
+                        onSelectSpeed = viewModel::setPlaybackSpeed,
+                        videoFillMode = playerState.videoFillMode,
+                        onToggleVideoFillMode = viewModel::setVideoFillMode
                     )
                 }
 

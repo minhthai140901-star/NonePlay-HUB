@@ -51,6 +51,8 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -272,23 +274,24 @@ fun FloatingPlayerShortcutBubble(
                     bottom = bottomSafeMargin + bubbleSize + 10.dp
                 )
         ) {
-            val panelShape = RoundedCornerShape(24.dp)
-            val panelBg = if (isDark) SapphireNightSurface.copy(alpha = 0.96f) else FrostIceSurface.copy(alpha = 0.98f)
-            val panelBorder = if (isDark) SapphireNightBorder else FrostIceBorder
+            val panelShape = RoundedCornerShape(26.dp)
+            val panelBg = if (isDark) Color(0xCC0E1320) else Color(0xE8FAFDFF)
+            val panelBorder = if (isDark) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.94f)
 
             Surface(
                 shape = panelShape,
                 color = panelBg,
                 border = BorderStroke(
                     width = 1.dp,
-                    brush = Brush.linearGradient(
+                    brush = Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (isDark) 0.34f else 0.92f),
+                            Color.White.copy(alpha = if (isDark) 0.46f else 0.96f),
+                            FrostedSkyLight.copy(alpha = if (isDark) 0.20f else 0.50f),
                             panelBorder
                         )
                     )
                 ),
-                shadowElevation = 14.dp,
+                shadowElevation = 16.dp,
                 modifier = Modifier
                     .widthIn(max = 324.dp)
                     .fillMaxWidth()
@@ -507,7 +510,7 @@ fun FloatingPlayerShortcutBubble(
                         }
                     }
 
-                    // Instant 1-tap Speed Selector Bar
+                    // Instant 1-tap Speed Selector Bar (0.5x..3x) + Smooth Drag Slider
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -517,63 +520,114 @@ fun FloatingPlayerShortcutBubble(
                             )
                             .padding(horizontal = 8.dp, vertical = 7.dp)
                             .testTag("player_speed_button"),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Speed,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "${stringResource(R.string.player_speed)} • ${playbackSpeed}x",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        val displaySpeed = remember(playbackSpeed) {
+                            val r = (playbackSpeed.coerceIn(0.25f, 3.0f) * 20f).roundToInt() / 20f
+                            if (kotlin.math.abs(r - r.roundToInt()) < 0.01f) "${r.roundToInt()}x" else "${r}x"
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
-                                val selected = spd == playbackSpeed
-                                val pillShape = RoundedCornerShape(10.dp)
-                                val label = if (spd == 1.0f) "1x" else if (spd == 2.0f) "2x" else "${spd}x"
-                                Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Speed,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.player_speed)} • $displaySpeed",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.02f) {
+                                Text(
+                                    text = "1x",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 34.dp)
-                                        .clip(pillShape)
-                                        .background(
-                                            if (selected) {
-                                                Brush.linearGradient(
-                                                    listOf(CobaltBevelBright, CobaltBevelMid, CobaltBevelDeep)
-                                                )
-                                            } else {
-                                                Brush.linearGradient(
-                                                    listOf(
-                                                        Color.Transparent,
-                                                        Color.Transparent
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onSelectSpeed(1.0f) }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Slider(
+                            value = playbackSpeed.coerceIn(0.25f, 3.0f),
+                            onValueChange = { raw ->
+                                val snapped = ((raw.coerceIn(0.25f, 3.0f) * 20f).roundToInt() / 20f)
+                                onSelectSpeed(snapped)
+                            },
+                            valueRange = 0.25f..3.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = CobaltBevelBright,
+                                activeTrackColor = CobaltBevelMid
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(26.dp)
+                                .testTag("bubble_speed_slider")
+                        )
+
+                        listOf(
+                            listOf(0.5f, 0.75f, 1.0f, 1.25f),
+                            listOf(1.5f, 2.0f, 2.5f, 3.0f)
+                        ).forEach { speedRow ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                speedRow.forEach { spd ->
+                                    val selected = kotlin.math.abs(spd - playbackSpeed) < 0.03f
+                                    val pillShape = RoundedCornerShape(10.dp)
+                                    val label = when (spd) {
+                                        1.0f -> "1x"
+                                        2.0f -> "2x"
+                                        3.0f -> "3x"
+                                        else -> "${spd}x"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 32.dp)
+                                            .clip(pillShape)
+                                            .background(
+                                                if (selected) {
+                                                    Brush.linearGradient(
+                                                        listOf(CobaltBevelBright, CobaltBevelMid, CobaltBevelDeep)
                                                     )
-                                                )
-                                            }
+                                                } else {
+                                                    Brush.linearGradient(
+                                                        listOf(
+                                                            Color.Transparent,
+                                                            Color.Transparent
+                                                        )
+                                                    )
+                                                }
+                                            )
+                                            .clickable(role = Role.Button) { onSelectSpeed(spd) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
-                                        .clickable(role = Role.Button) { onSelectSpeed(spd) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -619,24 +673,36 @@ fun FloatingPlayerShortcutBubble(
                     .fillMaxSize()
                     .graphicsLayer { alpha = animatedBubbleAlpha }
                     .shadow(
-                        elevation = (12f * animatedBubbleAlpha).dp,
+                        elevation = (14f * animatedBubbleAlpha).dp,
                         shape = CircleShape,
-                        ambientColor = CobaltBevelBright.copy(alpha = 0.55f),
-                        spotColor = CobaltBevelMid.copy(alpha = 0.65f)
+                        ambientColor = CobaltBevelBright.copy(alpha = 0.40f),
+                        spotColor = Color.Black.copy(alpha = 0.55f)
                     )
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(
-                            listOf(CobaltBevelBright, CobaltBevelMid, CobaltBevelDeep)
+                        Brush.radialGradient(
+                            if (isDark) {
+                                listOf(
+                                    Color.White.copy(alpha = 0.40f),
+                                    CobaltBevelBright.copy(alpha = 0.24f),
+                                    Color(0x480A142C)
+                                )
+                            } else {
+                                listOf(
+                                    Color.White.copy(alpha = 0.84f),
+                                    FrostedSkyLight.copy(alpha = 0.44f),
+                                    CobaltBevelMid.copy(alpha = 0.26f)
+                                )
+                            }
                         )
                     )
                     .border(
-                        width = 1.4.dp,
-                        brush = Brush.linearGradient(
+                        width = 1.3.dp,
+                        brush = Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.85f),
-                                FrostedSkyLight.copy(alpha = 0.45f),
-                                CobaltBevelDeep.copy(alpha = 0.5f)
+                                Color.White.copy(alpha = if (isDark) 0.78f else 0.98f),
+                                FrostedSkyLight.copy(alpha = if (isDark) 0.38f else 0.62f),
+                                Color.White.copy(alpha = if (isDark) 0.28f else 0.50f)
                             )
                         ),
                         shape = CircleShape
@@ -654,13 +720,30 @@ fun FloatingPlayerShortcutBubble(
                     .testTag("player_shortcut_bubble"),
                 contentAlignment = Alignment.Center
             ) {
+                // Curved wet-mirror specular crescent
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 3.dp)
+                        .fillMaxWidth(0.68f)
+                        .height(18.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (isDark) 0.52f else 0.78f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
                 Icon(
                     imageVector = if (expanded) Icons.Filled.Close else Icons.Filled.Apps,
                     contentDescription = stringResource(
                         if (expanded) R.string.shortcut_bubble_close_cd else R.string.shortcut_bubble_cd
                     ),
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
+                    tint = if (isDark) Color.White else CobaltBevelDeep,
+                    modifier = Modifier.size(25.dp)
                 )
             }
 
@@ -672,15 +755,17 @@ fun FloatingPlayerShortcutBubble(
                         .graphicsLayer { alpha = animatedBubbleAlpha }
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(FrostedSkyLight)
-                        .border(1.5.dp, CobaltBevelDeep, CircleShape),
+                        .background(
+                            Brush.linearGradient(listOf(CobaltBevelBright, CobaltBevelDeep))
+                        )
+                        .border(1.4.dp, Color.White.copy(alpha = 0.9f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = activeFeatureCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = CobaltBevelDeep
+                        color = Color.White
                     )
                 }
             }

@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -84,8 +85,59 @@ private fun isLetterboxedYouTubeThumb(url: String): Boolean {
 }
 
 /**
+ * Displays the real YouTube channel logo via Coil AsyncImage (circular avatar matching modern video feeds)
+ * and gracefully falls back to a frosted glass monogram ONLY when the avatar URL is blank or fails to load.
+ */
+@Composable
+fun ChannelAvatar(
+    channelName: String,
+    avatarUrl: String,
+    size: Dp = 38.dp,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var loadFailed by remember(avatarUrl) { mutableStateOf(false) }
+    val showRemoteImage = avatarUrl.startsWith("https://", ignoreCase = true) && !loadFailed
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(CardChannelAvatarBrush)
+            .border(
+                1.dp,
+                FrostedSkyLight.copy(alpha = 0.42f),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (showRemoteImage) {
+            val request = remember(avatarUrl, context) {
+                ImageRequest.Builder(context)
+                    .data(avatarUrl)
+                    .crossfade(true)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = stringResource(R.string.cd_channel_avatar),
+                contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = channelName.trim().take(1).uppercase().ifEmpty { "N" },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+/**
  * YouTube-familiar edge-to-edge full-bleed video feed item with NonePlay's original
- * Obsidian/Crimson/Emerald-Shield visual identity (no YouTube trademarks or branding).
+ * Obsidian/Cobalt-Sapphire visual identity (no YouTube trademarks or branding).
  */
 @Composable
 fun CinemaVideoCard(
@@ -186,24 +238,11 @@ fun CinemaVideoCard(
                 ),
             verticalAlignment = Alignment.Top
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardChannelAvatarBrush)
-                    .border(
-                        1.dp,
-                        FrostedSkyLight.copy(alpha = 0.42f),
-                        RoundedCornerShape(12.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = video.channelName.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            ChannelAvatar(
+                channelName = video.channelName,
+                avatarUrl = video.channelAvatarUrl,
+                size = 38.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 

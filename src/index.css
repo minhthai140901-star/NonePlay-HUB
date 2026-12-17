@@ -1,0 +1,449 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Exact NonePlay Obsidian Sapphire Glass (Dark) & Ice Frost Glass (Light) tokens from Color.kt */
+  --color-cobalt-deep: #0a39d6;
+  --color-cobalt-mid: #1665f8;
+  --color-cobalt-bright: #339bff;
+  --color-frosted-sky: #bce2ff;
+  --color-sapphire-canvas: #090b10;
+  --color-sapphire-surface: #10131b;
+  --color-sapphire-elevated: #171c28;
+  --color-sapphire-high: #202738;
+  --color-sapphire-border: #2d3a54;
+  --color-glacial-cyan: #38d4ff;
+  --color-frost-canvas: #eff5fe;
+  --color-frost-surface: #fafdff;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    overscroll-behavior-y: none;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Custom accessible touch range slider for 0.25x - 3.0x speed, brightness, volume & EQ */
+input[type="range"].speed-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].speed-slider::-webkit-slider-runnable-track {
+  height: 7px;
+  border-radius: 9999px;
+}
+
+input[type="range"].speed-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid #339bff;
+  box-shadow: 0 2px 10px rgba(22, 101, 248, 0.55);
+  margin-top: -8.5px;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].speed-slider:active::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+input[type="range"].speed-slider::-moz-range-track {
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+input[type="range"].speed-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 3px solid #339bff;
+  box-shadow: 0 2px 10px rgba(22, 101, 248, 0.55);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Hide scrollbars cleanly for horizontal category & preset strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Spring bounce easing curves for tactile finger-release zoom & minimize gestures */
+.ease-spring-bounce {
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ease-spring-dock {
+  transition-timing-function: cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+@keyframes springPopIn {
+  0% {
+    transform: translate3d(0, 22px, 0) scale(0.94);
+    opacity: 0.72;
+  }
+  65% {
+    transform: translate3d(0, -4px, 0) scale(1.018);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-spring-pop {
+  animation: springPopIn 440ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ==================== iOS 26 LIQUID GLASS OPTICAL MATERIAL ==================== */
+:root {
+  --glass-sheen-x: 32%;
+  --glass-sheen-angle: 122deg;
+}
+
+.liquid-glass {
+  position: relative;
+  isolation: isolate;
+  /* Light mode: crystal-clear ultra-frosted mirror glass (low opaque tint so colors melt right through) */
+  background: linear-gradient(
+    var(--glass-sheen-angle),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(244, 250, 255, 0.18) 38%,
+    rgba(222, 240, 255, 0.24) 72%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  -webkit-backdrop-filter: blur(40px) saturate(275%) contrast(1.08) brightness(1.08);
+  backdrop-filter: blur(40px) saturate(275%) contrast(1.08) brightness(1.08);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(120, 178, 255, 0.44),
+    inset 1.5px 0 1.5px rgba(255, 255, 255, 0.68),
+    inset -1.5px 0 1.5px rgba(196, 230, 255, 0.48),
+    inset 0 0 22px rgba(255, 255, 255, 0.28),
+    0 0 0 0.9px rgba(255, 255, 255, 0.78),
+    0 18px 42px rgba(10, 25, 60, 0.18),
+    0 4px 12px rgba(10, 25, 60, 0.08);
+}
+
+.dark .liquid-glass {
+  /* Dark mode: low-opacity obsidian mirror crystal so vibrant video thumbnails swirl & refract cleanly */
+  background: linear-gradient(
+    var(--glass-sheen-angle),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(16, 22, 36, 0.18) 36%,
+    rgba(10, 14, 24, 0.24) 68%,
+    rgba(165, 218, 255, 0.13) 100%
+  );
+  -webkit-backdrop-filter: blur(42px) saturate(285%) contrast(1.1) brightness(1.14);
+  backdrop-filter: blur(42px) saturate(285%) contrast(1.1) brightness(1.14);
+  box-shadow:
+    inset 0 1.5px 0.8px rgba(255, 255, 255, 0.62),
+    inset 0 -1.5px 1.8px rgba(146, 214, 255, 0.34),
+    inset 1.25px 0 1.25px rgba(255, 255, 255, 0.28),
+    inset -1.25px 0 1.25px rgba(164, 220, 255, 0.24),
+    inset 0 0 24px rgba(255, 255, 255, 0.07),
+    0 0 0 0.85px rgba(255, 255, 255, 0.32),
+    0 20px 48px rgba(0, 0, 0, 0.54),
+    0 3px 12px rgba(0, 0, 0, 0.28);
+}
+
+/* Real Chromium GPU optical refraction lens (Snell's law convex edge bending + chromatic dispersion) */
+.supports-liquid-refract .liquid-glass {
+  backdrop-filter: url(#liquid-glass-capsule) blur(6px) saturate(145%) brightness(1.06);
+}
+
+/* Top curved-mirror liquid reflection arc + scroll-coupled caustic flow */
+.liquid-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    /* Razor-bright curved mirror top reflection */
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.12) 22%,
+      rgba(255, 255, 255, 0) 48%,
+      rgba(155, 215, 255, 0.06) 82%,
+      rgba(210, 240, 255, 0.22) 100%
+    ),
+    /* Scroll-coupled flowing caustic light band across mirror surface */
+    radial-gradient(
+      115px 52px at var(--glass-sheen-x) 0%,
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(186, 228, 255, 0.16) 44%,
+      transparent 78%
+    );
+}
+
+.dark .liquid-glass::before {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0.06) 24%,
+      rgba(255, 255, 255, 0) 50%,
+      rgba(130, 205, 255, 0.05) 82%,
+      rgba(180, 228, 255, 0.18) 100%
+    ),
+    radial-gradient(
+      125px 54px at var(--glass-sheen-x) 0%,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(148, 214, 255, 0.12) 45%,
+      transparent 78%
+    );
+}
+
+/* Interactive live mirror specular highlight tracking finger/cursor (--mx, --my) */
+.liquid-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: var(--glint-opacity, 0);
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    96px 64px at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(190, 232, 255, 0.16) 42%,
+    transparent 76%
+  );
+}
+
+/* Sliding Active iOS Liquid Glass Droplet Pill inside Tab Bar */
+.liquid-glass-pill {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(220, 238, 255, 0.46) 48%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  -webkit-backdrop-filter: blur(16px) saturate(210%) brightness(1.1);
+  backdrop-filter: blur(16px) saturate(210%) brightness(1.1);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1.25px 1.5px rgba(22, 101, 248, 0.22),
+    inset 0 0 12px rgba(255, 255, 255, 0.36),
+    0 5px 16px rgba(20, 92, 240, 0.16),
+    0 0 0 0.85px rgba(255, 255, 255, 0.88);
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dark .liquid-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(186, 224, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  -webkit-backdrop-filter: blur(16px) saturate(230%) brightness(1.22);
+  backdrop-filter: blur(16px) saturate(230%) brightness(1.22);
+  box-shadow:
+    inset 0 1.5px 0.8px rgba(255, 255, 255, 0.72),
+    inset 0 -1.25px 1.4px rgba(154, 218, 255, 0.32),
+    inset 0 0 14px rgba(255, 255, 255, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.28),
+    0 0 0 0.85px rgba(255, 255, 255, 0.38);
+}
+
+.liquid-glass-pill::before {
+  content: "";
+  position: absolute;
+  inset: 1px 10% auto 10%;
+  height: 44%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+/* Liquid mercury elastic stretch mid-flight when gliding between tabs */
+.liquid-droplet-stretch {
+  transform: scaleX(1.32) scaleY(0.82);
+}
+
+/* Circular Liquid Glass Micro-Orb Buttons */
+.liquid-glass-orb {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(220, 238, 255, 0.38) 54%,
+    rgba(255, 255, 255, 0.52) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(220%);
+  backdrop-filter: blur(18px) saturate(220%);
+  box-shadow:
+    inset 0 1.25px 0.8px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1.2px rgba(130, 182, 248, 0.32),
+    0 0 0 0.8px rgba(255, 255, 255, 0.72),
+    0 5px 14px rgba(10, 25, 60, 0.14);
+}
+
+.dark .liquid-glass-orb {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(190, 224, 255, 0.09) 55%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(230%) brightness(1.16);
+  backdrop-filter: blur(18px) saturate(230%) brightness(1.16);
+  box-shadow:
+    inset 0 1.25px 0.7px rgba(255, 255, 255, 0.58),
+    inset 0 -1px 1.2px rgba(154, 214, 255, 0.24),
+    0 0 0 0.8px rgba(255, 255, 255, 0.28),
+    0 5px 16px rgba(0, 0, 0, 0.32);
+}
+
+/* Floating Draggable Liquid Glass Shortcut Bubble Orb (Spherical Optical Mirror Droplet) */
+.liquid-glass-bubble {
+  position: relative;
+  background: radial-gradient(
+    circle at 30% 22%,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(188, 226, 255, 0.36) 42%,
+    rgba(22, 101, 248, 0.24) 100%
+  );
+  -webkit-backdrop-filter: blur(36px) saturate(265%) contrast(1.08) brightness(1.1);
+  backdrop-filter: blur(36px) saturate(265%) contrast(1.08) brightness(1.1);
+  box-shadow:
+    inset 0 2px 1.5px rgba(255, 255, 255, 0.96),
+    inset 0 -2.5px 5px rgba(22, 101, 248, 0.34),
+    inset 0 0 16px rgba(255, 255, 255, 0.26),
+    0 0 0 1px rgba(255, 255, 255, 0.76),
+    0 14px 32px rgba(10, 35, 110, 0.28);
+}
+
+.dark .liquid-glass-bubble {
+  background: radial-gradient(
+    circle at 30% 22%,
+    rgba(255, 255, 255, 0.38) 0%,
+    rgba(51, 155, 255, 0.22) 44%,
+    rgba(10, 18, 38, 0.26) 100%
+  );
+  -webkit-backdrop-filter: blur(38px) saturate(280%) contrast(1.1) brightness(1.16);
+  backdrop-filter: blur(38px) saturate(280%) contrast(1.1) brightness(1.16);
+  box-shadow:
+    inset 0 2px 1.4px rgba(255, 255, 255, 0.72),
+    inset 0 -2.5px 6px rgba(56, 212, 255, 0.36),
+    inset 0 0 16px rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.38),
+    0 16px 38px rgba(0, 0, 0, 0.56),
+    0 0 22px rgba(51, 155, 255, 0.28);
+}
+
+.supports-liquid-refract .liquid-glass-bubble {
+  backdrop-filter: url(#liquid-glass-orb) blur(5px) saturate(145%) brightness(1.08);
+}
+
+/* Curved wet-mirror specular crescent on the floating shortcut orb */
+.liquid-glass-bubble::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 16%;
+  right: 16%;
+  height: 36%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+/* Floating Video Gesture HUD Pill (2x Hold, Seek, Brightness, Volume) */
+.liquid-glass-hud {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 36, 54, 0.44) 0%,
+    rgba(12, 16, 26, 0.56) 100%
+  );
+  -webkit-backdrop-filter: blur(34px) saturate(245%) brightness(1.1);
+  backdrop-filter: blur(34px) saturate(245%) brightness(1.1);
+  box-shadow:
+    inset 0 1.25px 0.7px rgba(255, 255, 255, 0.56),
+    inset 0 -1px 1.4px rgba(154, 212, 255, 0.24),
+    0 0 0 0.8px rgba(255, 255, 255, 0.28),
+    0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+@keyframes doubleTapRipple {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+.animate-tap-ripple {
+  animation: doubleTapRipple 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes centerIconPop {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+  28% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.animate-center-pop {
+  animation: centerIconPop 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -551,6 +551,12 @@ class YouTubeAccountApiRepository {
                     val published = extractText(renderer.optJSONObject("publishedTimeText"))
                     val thumb = extractBestThumbnailUrl(renderer.optJSONObject("thumbnail"))
                         .ifBlank { "https://i.ytimg.com/vi/$videoId/mqdefault.jpg" }
+                    val channelAvatar = extractBestThumbnailUrl(
+                        renderer.optJSONObject("channelThumbnailSupportedRenderers")
+                            ?.optJSONObject("channelThumbnailWithLinkRenderer")
+                            ?.optJSONObject("thumbnail")
+                            ?: renderer.optJSONObject("channelThumbnail")
+                    )
                     videos[videoId] = VideoItem(
                         id = videoId,
                         title = title,
@@ -558,7 +564,8 @@ class YouTubeAccountApiRepository {
                         duration = duration,
                         viewsText = views,
                         publishedText = published,
-                        thumbnailUrl = thumb
+                        thumbnailUrl = thumb,
+                        channelAvatarUrl = channelAvatar
                     )
                 }
             }
@@ -581,13 +588,30 @@ class YouTubeAccountApiRepository {
                         val published = row1Parts?.optJSONObject(1)?.optJSONObject("text")?.optString("content").orEmpty()
                         val thumb = extractLockupThumbnailUrl(lockup)
                             .ifBlank { "https://i.ytimg.com/vi/$videoId/mqdefault.jpg" }
+                        val avatarSources = meta?.optJSONObject("image")
+                            ?.optJSONObject("decoratedAvatarViewModel")
+                            ?.optJSONObject("avatar")
+                            ?.optJSONObject("avatarViewModel")
+                            ?.optJSONObject("image")
+                            ?.optJSONArray("sources")
+                        var lockupAvatar = ""
+                        if (avatarSources != null) {
+                            for (idx in avatarSources.length() - 1 downTo 0) {
+                                val u = sanitizeHttpsUrl(avatarSources.optJSONObject(idx)?.optString("url"))
+                                if (u.isNotBlank()) {
+                                    lockupAvatar = u
+                                    break
+                                }
+                            }
+                        }
                         videos[videoId] = VideoItem(
                             id = videoId,
                             title = title,
                             channelName = row0.ifBlank { "YouTube" },
                             viewsText = views,
                             publishedText = published,
-                            thumbnailUrl = thumb
+                            thumbnailUrl = thumb,
+                            channelAvatarUrl = lockupAvatar
                         )
                     }
                 }

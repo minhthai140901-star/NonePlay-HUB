@@ -281,6 +281,13 @@
     <string name="quick_volume_unmute">Unmute</string>
     <string name="quick_volume_up">Increase volume</string>
     <string name="quick_volume_down">Decrease volume</string>
+    <string name="quick_speed_label">Playback Speed</string>
+    <string name="quick_speed_reset">1.0x</string>
+    <string name="quick_speed_up">Increase playback speed</string>
+    <string name="quick_speed_down">Decrease playback speed</string>
+    <string name="player_aspect_fit">Fit 16:9</string>
+    <string name="player_aspect_fill">Fill Screen</string>
+    <string name="cd_channel_avatar">Channel Avatar</string>
 
     <!-- Connectivity -->
     <string name="network_offline_banner">No internet connection</string>

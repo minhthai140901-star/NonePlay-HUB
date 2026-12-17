@@ -43,6 +43,9 @@ class PurePlayRepository(
     suspend fun fetchVideoMetadata(videoId: String): VideoItem =
         discovery.fetchVideoMetadata(videoId)
 
+    suspend fun fetchChannelAvatarForVideo(videoId: String): String =
+        discovery.fetchChannelAvatarForVideo(videoId)
+
     suspend fun fetchSearchSuggestions(query: String, languageCode: String = "vi"): List<String> =
         discovery.fetchSearchSuggestions(query, languageCode)
 
@@ -55,7 +58,8 @@ class PurePlayRepository(
                 duration = video.duration,
                 viewsText = video.viewsText,
                 thumbnailUrl = video.thumbnailUrl,
-                watchedAt = System.currentTimeMillis()
+                watchedAt = System.currentTimeMillis(),
+                channelAvatarUrl = video.channelAvatarUrl
             )
         )
     }
@@ -80,7 +84,8 @@ class PurePlayRepository(
                     duration = video.duration,
                     viewsText = video.viewsText,
                     thumbnailUrl = video.thumbnailUrl,
-                    savedAt = System.currentTimeMillis()
+                    savedAt = System.currentTimeMillis(),
+                    channelAvatarUrl = video.channelAvatarUrl
                 )
             )
         }

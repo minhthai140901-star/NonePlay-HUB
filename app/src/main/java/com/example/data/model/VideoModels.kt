@@ -12,7 +12,8 @@ data class VideoItem(
     val duration: String = "",
     val viewsText: String = "",
     val publishedText: String = "",
-    val thumbnailUrl: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+    val thumbnailUrl: String = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+    val channelAvatarUrl: String = ""
 )
 
 @Immutable
