@@ -2,8 +2,8 @@ export type FitMode = 'fit' | 'fill';
 export type PlayerMode = 'standard' | 'full';
 export type ContentTab = 'upnext' | 'comments';
 
-// Matches NonePlay MainTab: HOME, SUBSCRIPTIONS, YOU
-export type MainNavTab = 'home' | 'subscriptions' | 'you';
+// Matches NonePlay MainTab: HOME, SHORTS, SUBSCRIPTIONS, YOU
+export type MainNavTab = 'home' | 'shorts' | 'subscriptions' | 'you';
 
 // Matches NonePlay Android VideoCategories.all
 export type FeedCategory =
@@ -23,7 +23,7 @@ export interface VideoCategoryMeta {
 }
 
 export const NONEPLAY_CATEGORIES: VideoCategoryMeta[] = [
-  { id: 'trending', label: 'Nổi bật', query: 'nhạc trẻ công nghệ gaming việt nam' },
+  { id: 'trending', label: 'Nổi bật', query: 'vlog giải trí công nghệ việt nam mới nhất' },
   { id: 'music', label: 'Âm nhạc', query: 'nhạc việt acoustic chill hay nhất' },
   { id: 'lofi', label: 'Nhạc thư giãn', query: 'lofi hip hop study beats chill' },
   { id: 'tech', label: 'Công nghệ', query: 'đánh giá công nghệ smartphone ai việt nam' },
@@ -56,6 +56,19 @@ export interface VideoItem {
   comments?: VideoComment[];
 }
 
+export type VideoQualityPreference =
+  | 'max'
+  | 'highres'
+  | 'hd2160'
+  | 'hd1440'
+  | 'hd1080'
+  | 'hd720'
+  | 'large'
+  | 'medium'
+  | 'auto';
+
+export type RefreshRateMode = 'adaptive' | '60' | '90' | '120' | '144';
+
 export interface PlayerPreferences {
   playbackRate: number;
   volume: number;
@@ -63,6 +76,7 @@ export interface PlayerPreferences {
   fitMode: FitMode;
   playerMode: PlayerMode;
   autoplayNext: boolean;
+  videoQuality: VideoQualityPreference;
 }
 
 export interface EqSettings {
@@ -89,4 +103,5 @@ export interface ShieldPreferences {
   biometricLockEnabled: boolean;
   blurOnAppSwitch: boolean;
   feedAutoplayMode: FeedAutoplayMode;
+  refreshRateMode: RefreshRateMode;
 }

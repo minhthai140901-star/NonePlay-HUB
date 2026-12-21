@@ -19,6 +19,14 @@ import {
 } from 'lucide-react';
 import type { EqSettings, FitMode, VideoItem } from '../types/video';
 import { formatVideoTimestamp } from './YouTubeScrubberBar';
+import {
+  computeCountdownSeconds,
+  computeSecondsUntilClockTime,
+  formatShutoffClockTime,
+  formatSleepCountdown,
+  formatVietnameseDuration,
+  getDefaultClockTime,
+} from '../utils/sleepTimer';
 
 const EQ_PRESETS: { id: EqSettings['preset']; label: string; bands: [number, number, number, number, number]; bass: number }[] = [
   { id: 'flat', label: 'Cân bằng', bands: [0, 0, 0, 0, 0], bass: 15 },
@@ -126,7 +134,7 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
                 onClick={() =>
                   onChange({ ...eq, enabled: true, preset: p.id, bands: p.bands, bassBoost: p.bass })
                 }
-                className={`min-h-[40px] px-2 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
+                className={`min-h-[42px] px-2 rounded-2xl text-xs font-semibold transition-all active:scale-95 ${
                   active
                     ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-md border border-white/40'
                     : 'liquid-glass-orb text-[#0B162C] dark:text-[#DCEBFF]'
@@ -182,7 +190,7 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
                 loudness: 0,
               })
             }
-            className="liquid-glass-orb min-h-[42px] px-4 rounded-xl text-xs font-semibold text-[#0B162C] dark:text-[#D6EAFF] flex items-center gap-1.5"
+            className="liquid-glass-orb min-h-[42px] px-4 rounded-full text-xs font-semibold text-[#0B162C] dark:text-[#D6EAFF] flex items-center gap-1.5 active:scale-95 transition-transform"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Mặc định</span>
@@ -190,7 +198,7 @@ export const AudioEqualizerSheet: React.FC<AudioEqualizerSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-5 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-xs font-semibold text-white"
+            className="min-h-[42px] px-5 rounded-full bg-gradient-to-r from-[#339BFF] via-[#1665F8] to-[#0A39D6] text-xs font-semibold text-white shadow-[0_6px_16px_rgba(22,101,248,0.38)] active:scale-95 transition-transform"
           >
             Xong
           </button>
@@ -204,6 +212,7 @@ interface SleepTimerSheetProps {
   open: boolean;
   remainingSeconds: number | null;
   onSelectMinutes: (minutes: number | null) => void;
+  onSelectSeconds?: (seconds: number, toastLabel: string) => void;
   onAddFiveMinutes: () => void;
   onClose: () => void;
 }
@@ -212,11 +221,20 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
   open,
   remainingSeconds,
   onSelectMinutes,
+  onSelectSeconds,
   onAddFiveMinutes,
   onClose,
 }) => {
+  const [customMode, setCustomMode] = useState<'duration' | 'clock'>('duration');
+  const [customHours, setCustomHours] = useState('0');
+  const [customMinutes, setCustomMinutes] = useState('20');
+  const [targetClock, setTargetClock] = useState(() => getDefaultClockTime(new Date(), 30));
+  const [customError, setCustomError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    setCustomError(null);
+    setTargetClock(getDefaultClockTime(new Date(), 30));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -227,6 +245,41 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
   if (!open) return null;
 
   const presets = [10, 15, 30, 45, 60, 90];
+  const durationPreview = computeCountdownSeconds(customHours, customMinutes);
+  const clockPreview = computeSecondsUntilClockTime(targetClock);
+
+  const commitSeconds = (seconds: number, toastLabel: string) => {
+    if (onSelectSeconds) {
+      onSelectSeconds(seconds, toastLabel);
+    } else {
+      onSelectMinutes(Math.max(1, Math.round(seconds / 60)));
+    }
+    onClose();
+  };
+
+  const handleCustomSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (customMode === 'duration') {
+      const res = computeCountdownSeconds(customHours, customMinutes);
+      if (!res.valid) {
+        setCustomError(res.error || 'Thời gian chưa hợp lệ.');
+        return;
+      }
+      setCustomError(null);
+      commitSeconds(res.seconds, `Đã hẹn giờ tắt sau ${formatVietnameseDuration(res.seconds)}`);
+    } else {
+      const res = computeSecondsUntilClockTime(targetClock);
+      if (!res.valid) {
+        setCustomError(res.error || 'Giờ tắt chưa hợp lệ.');
+        return;
+      }
+      setCustomError(null);
+      commitSeconds(
+        res.seconds,
+        `Đã hẹn giờ tắt lúc ${res.formattedTime}${res.isTomorrow ? ' (ngày mai)' : ''}`
+      );
+    }
+  };
 
   return (
     <div
@@ -237,14 +290,14 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className="liquid-glass-sheet w-full max-w-md rounded-t-3xl md:rounded-3xl p-5 pb-7"
+        className="liquid-glass-sheet w-full max-w-md rounded-t-3xl md:rounded-3xl p-5 pb-7 max-h-[88dvh] overflow-y-auto no-scrollbar space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 rounded-full bg-white/40 mx-auto mb-4 md:hidden" />
+        <div className="w-10 h-1.5 rounded-full bg-white/40 mx-auto md:hidden" />
 
-        <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8DA2FF] to-[#4F46E5] text-white flex items-center justify-center shadow-md">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8DA2FF] to-[#4F46E5] text-white flex items-center justify-center shadow-md shrink-0">
               <Moon className="w-5 h-5" />
             </div>
             <div>
@@ -260,28 +313,29 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Đóng hẹn giờ"
-            className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-95 transition-transform"
+            className="liquid-glass-orb w-10 h-10 rounded-full text-[#0B162C] dark:text-white flex items-center justify-center active:scale-95 transition-transform shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {remainingSeconds !== null && (
-          <div className="liquid-glass-surface mb-4 p-3.5 rounded-2xl flex items-center justify-between gap-2">
-            <div>
-              <p className="text-xs text-[#3730A3] dark:text-[#C7D2FE]">Đang đếm ngược</p>
-              <p className="font-mono text-2xl font-bold tabular-nums text-[#282099] dark:text-white">
-                {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:
-                {String(remainingSeconds % 60).padStart(2, '0')}
+          <div className="liquid-glass-surface p-3.5 rounded-2xl flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[11.5px] text-[#3730A3] dark:text-[#C7D2FE] truncate">
+                Tắt lúc {formatShutoffClockTime(remainingSeconds)}
+              </p>
+              <p className="font-mono text-2xl font-bold tabular-nums text-[#282099] dark:text-white leading-tight">
+                {formatSleepCountdown(remainingSeconds)}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={onAddFiveMinutes}
-                className="liquid-glass-orb min-h-[38px] px-3 rounded-xl text-xs font-semibold text-[#282099] dark:text-white flex items-center gap-1"
+                className="liquid-glass-orb min-h-[40px] px-3 rounded-full text-xs font-semibold text-[#282099] dark:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 active:scale-95 transition-transform"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>5 phút</span>
               </button>
               <button
@@ -290,7 +344,7 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
                   onSelectMinutes(null);
                   onClose();
                 }}
-                className="min-h-[38px] px-3 rounded-xl bg-[#FFE4E8]/80 dark:bg-[#4A1522]/75 backdrop-blur-md border border-[#FF6B7A]/35 text-xs font-semibold text-[#7D0D25] dark:text-[#FF8592]"
+                className="min-h-[40px] px-3.5 rounded-full bg-[#FFE4E8]/80 dark:bg-[#4A1522]/75 backdrop-blur-md border border-[#FF6B7A]/35 text-xs font-semibold text-[#7D0D25] dark:text-[#FF8592] whitespace-nowrap shrink-0 active:scale-95 transition-transform"
               >
                 Hủy
               </button>
@@ -298,6 +352,7 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
           </div>
         )}
 
+        {/* Quick Presets */}
         <div className="grid grid-cols-3 gap-2">
           {presets.map((min) => (
             <button
@@ -313,6 +368,163 @@ export const SleepTimerSheet: React.FC<SleepTimerSheetProps> = ({
             </button>
           ))}
         </div>
+
+        {/* Custom Time Entry Section */}
+        <form
+          onSubmit={handleCustomSubmit}
+          className="liquid-glass-surface rounded-[22px] p-3.5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#38D4FF]" />
+              <span>Tùy chỉnh thời gian</span>
+            </span>
+          </div>
+
+          {/* Segmented Mode Switch: Đếm ngược | Giờ tắt cụ thể */}
+          <div
+            role="tablist"
+            aria-label="Kiểu nhập thời gian tắt"
+            className="grid grid-cols-2 gap-1 p-1 rounded-full bg-black/5 dark:bg-white/[0.06] border border-white/40 dark:border-white/10"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={customMode === 'duration'}
+              onClick={() => {
+                setCustomMode('duration');
+                setCustomError(null);
+              }}
+              className={`min-h-[36px] px-3 rounded-full text-xs font-semibold transition-all ${
+                customMode === 'duration'
+                  ? 'bg-gradient-to-r from-[#339BFF] to-[#1665F8] text-white shadow-sm'
+                  : 'text-[#465A7D] dark:text-[#9EB5D6] hover:text-[#0B162C] dark:hover:text-white'
+              }`}
+            >
+              Đếm ngược
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={customMode === 'clock'}
+              onClick={() => {
+                setCustomMode('clock');
+                setCustomError(null);
+              }}
+              className={`min-h-[36px] px-3 rounded-full text-xs font-semibold transition-all ${
+                customMode === 'clock'
+                  ? 'bg-gradient-to-r from-[#339BFF] to-[#1665F8] text-white shadow-sm'
+                  : 'text-[#465A7D] dark:text-[#9EB5D6] hover:text-[#0B162C] dark:hover:text-white'
+              }`}
+            >
+              Giờ tắt cụ thể
+            </button>
+          </div>
+
+          {customMode === 'duration' ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold text-[#465A7D] dark:text-[#9EB5D6] pl-1">
+                  Số giờ
+                </span>
+                <div className="liquid-glass-orb rounded-2xl px-3 flex items-center justify-between gap-2 min-h-[46px] focus-within:ring-2 focus-within:ring-[#339BFF]/70">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    aria-label="Nhập số giờ tắt"
+                    value={customHours}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      setCustomHours(digits);
+                      setCustomError(null);
+                    }}
+                    placeholder="0"
+                    className="w-full bg-transparent font-mono text-base font-bold tabular-nums text-[#0B162C] dark:text-white focus:outline-none"
+                  />
+                  <span className="text-xs font-semibold text-[#465A7D] dark:text-[#9EB5D6] shrink-0">
+                    giờ
+                  </span>
+                </div>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold text-[#465A7D] dark:text-[#9EB5D6] pl-1">
+                  Số phút
+                </span>
+                <div className="liquid-glass-orb rounded-2xl px-3 flex items-center justify-between gap-2 min-h-[46px] focus-within:ring-2 focus-within:ring-[#339BFF]/70">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={3}
+                    aria-label="Nhập số phút tắt"
+                    value={customMinutes}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                      setCustomMinutes(digits);
+                      setCustomError(null);
+                    }}
+                    placeholder="20"
+                    className="w-full bg-transparent font-mono text-base font-bold tabular-nums text-[#0B162C] dark:text-white focus:outline-none"
+                  />
+                  <span className="text-xs font-semibold text-[#465A7D] dark:text-[#9EB5D6] shrink-0">
+                    phút
+                  </span>
+                </div>
+              </label>
+            </div>
+          ) : (
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-[#465A7D] dark:text-[#9EB5D6] pl-1">
+                Chọn hoặc nhập giờ tự động tắt (24h)
+              </span>
+              <input
+                type="time"
+                aria-label="Nhập giờ tắt cụ thể"
+                value={targetClock}
+                onChange={(e) => {
+                  setTargetClock(e.target.value);
+                  setCustomError(null);
+                }}
+                className="liquid-glass-orb w-full min-h-[48px] px-4 rounded-2xl font-mono text-lg font-bold tabular-nums text-[#0B162C] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#339BFF]/70"
+              />
+            </label>
+          )}
+
+          {customError ? (
+            <p role="alert" className="text-xs font-medium text-[#D92D4A] dark:text-[#FF7A8A]">
+              {customError}
+            </p>
+          ) : customMode === 'duration' && durationPreview.valid ? (
+            <p className="text-[11.5px] text-[#465A7D] dark:text-[#9EB5D6]">
+              Sẽ tự động tắt sau{' '}
+              <strong className="text-[#145CF0] dark:text-[#7FD9FF]">
+                {formatVietnameseDuration(durationPreview.seconds)}
+              </strong>{' '}
+              (lúc {formatShutoffClockTime(durationPreview.seconds)})
+            </p>
+          ) : customMode === 'clock' && clockPreview.valid ? (
+            <p className="text-[11.5px] text-[#465A7D] dark:text-[#9EB5D6]">
+              Sẽ tự động tắt lúc{' '}
+              <strong className="text-[#145CF0] dark:text-[#7FD9FF]">
+                {clockPreview.formattedTime}
+                {clockPreview.isTomorrow ? ' ngày mai' : ''}
+              </strong>{' '}
+              (sau {formatVietnameseDuration(clockPreview.seconds)})
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            className="w-full min-h-[44px] px-5 rounded-full bg-gradient-to-r from-[#339BFF] via-[#1665F8] to-[#0A39D6] text-white text-xs sm:text-[13px] font-bold shadow-[inset_0_1px_0.6px_rgba(255,255,255,0.45),0_8px_20px_rgba(22,101,248,0.38)] active:scale-[0.98] transition-all"
+          >
+            {customMode === 'clock' && clockPreview.valid
+              ? `Hẹn tắt lúc ${clockPreview.formattedTime}`
+              : 'Bắt đầu hẹn giờ'}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -416,7 +628,7 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
           <button
             type="button"
             onClick={handleClipboard}
-            className="liquid-glass-orb w-full min-h-[42px] rounded-xl text-xs font-semibold text-[#145CF0] dark:text-[#38D4FF] flex items-center justify-center gap-1.5 hover:brightness-110 active:scale-[0.99] transition-all"
+            className="liquid-glass-orb w-full min-h-[42px] rounded-full text-xs font-semibold text-[#145CF0] dark:text-[#38D4FF] flex items-center justify-center gap-1.5 hover:brightness-110 active:scale-[0.99] transition-all"
           >
             <ClipboardPaste className="w-4 h-4" />
             <span>Dán từ bộ nhớ tạm</span>
@@ -426,14 +638,14 @@ export const PasteLinkDialog: React.FC<PasteLinkDialogProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="liquid-glass-orb min-h-[42px] px-4 rounded-xl text-xs font-semibold text-[#465A7D] dark:text-[#D6EAFF]"
+              className="liquid-glass-orb min-h-[42px] px-4 rounded-full text-xs font-semibold text-[#465A7D] dark:text-[#D6EAFF] active:scale-95 transition-transform"
             >
               Đóng
             </button>
             <button
               type="submit"
               disabled={submitting || !text.trim()}
-              className="min-h-[42px] px-5 rounded-xl bg-gradient-to-br from-[#339BFF] to-[#0A39D6] disabled:opacity-45 text-xs font-semibold text-white flex items-center gap-1.5 shadow-md"
+              className="min-h-[42px] px-5 rounded-full bg-gradient-to-r from-[#339BFF] via-[#1665F8] to-[#0A39D6] disabled:opacity-45 text-xs font-semibold text-white flex items-center gap-1.5 shadow-[0_6px_16px_rgba(22,101,248,0.38)] active:scale-95 transition-transform"
             >
               <Play className="w-4 h-4 fill-white" />
               <span>{submitting ? 'Đang mở...' : 'Phát ngay'}</span>

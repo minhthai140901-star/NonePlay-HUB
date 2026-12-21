@@ -3,11 +3,12 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 interface ChannelAvatarProps {
   channelName: string;
   avatarUrl: string | null;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   loading?: boolean;
 }
 
-const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
+const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
+  xs: 'w-5 h-5 text-[10px]',
   sm: 'w-8 h-8 text-xs',
   md: 'w-10 h-10 text-sm',
   lg: 'w-12 h-12 text-base',

@@ -22,12 +22,92 @@
 }
 
 @layer base {
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
   html,
   body {
     font-family: var(--font-sans);
     overscroll-behavior-y: none;
     overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent Android long-press context menu / selection popups on hold-to-2x video surfaces */
+  .android-gesture-surface {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Mobile-native feel: hide bulky desktop browser scrollbar tracks & avoid fixed-bg scroll jank on Android */
+  @media (max-width: 1023px), (pointer: coarse) {
+    html,
+    body {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar {
+      width: 0;
+      height: 0;
+      display: none;
+    }
+  }
+
+  /* Desktop: ultra-slim translucent sapphire scrollbar with transparent track (never a white bar) */
+  @media (min-width: 1024px) and (pointer: fine) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(125, 168, 224, 0.32) transparent;
+    }
+
+    html.dark * {
+      scrollbar-color: rgba(127, 217, 255, 0.24) transparent;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(51, 155, 255, 0.28);
+      border-radius: 9999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 212, 255, 0.5);
+    }
   }
 
   h1,
@@ -35,6 +115,17 @@
   h3,
   .font-display {
     font-family: var(--font-display);
+  }
+
+  /* Unified accessible glacial-sapphire keyboard focus ring */
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid #339bff;
+    outline-offset: 2px;
   }
 }
 
@@ -61,7 +152,7 @@ input[type="range"].speed-slider::-webkit-slider-thumb {
   border: 3px solid #339bff;
   box-shadow: 0 2px 10px rgba(22, 101, 248, 0.55);
   margin-top: -8.5px;
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform calc(150ms * var(--np-motion-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 input[type="range"].speed-slider:active::-webkit-slider-thumb {
@@ -81,7 +172,7 @@ input[type="range"].speed-slider::-moz-range-thumb {
   background: #ffffff;
   border: 3px solid #339bff;
   box-shadow: 0 2px 10px rgba(22, 101, 248, 0.55);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform calc(150ms * var(--np-motion-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Hide scrollbars cleanly for horizontal category & preset strips */
@@ -118,7 +209,7 @@ input[type="range"].speed-slider::-moz-range-thumb {
 }
 
 .animate-spring-pop {
-  animation: springPopIn 440ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: springPopIn calc(440ms * var(--np-motion-scale, 1)) cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 @keyframes centerSpringBounce {
@@ -137,13 +228,31 @@ input[type="range"].speed-slider::-moz-range-thumb {
 }
 
 .animate-center-spring {
-  animation: centerSpringBounce 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: centerSpringBounce calc(380ms * var(--np-motion-scale, 1)) cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 /* ==================== iOS 26 LIQUID GLASS (CRYSTAL-CLEAR TRANSPARENT) ==================== */
 :root {
   --glass-sheen-x: 34%;
   --glass-sheen-angle: 122deg;
+  --np-refresh-hz: 60;
+  --np-motion-scale: 1;
+  --np-glass-blur-scale: 1;
+}
+
+/* GPU-isolated feed cards for locked 60–144Hz scrolling across HD, FHD, 2K & 4K screens */
+.liquid-glass-card {
+  contain: layout style;
+  transform: translateZ(0);
+}
+
+html[data-eco-motion="true"] .liquid-glass,
+html[data-eco-motion="true"] .liquid-glass-bar,
+html[data-eco-motion="true"] .liquid-glass-card,
+html[data-eco-motion="true"] .liquid-glass-surface,
+html[data-eco-motion="true"] .liquid-glass-panel {
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
+  backdrop-filter: blur(8px) saturate(150%);
 }
 
 @layer components {
@@ -417,15 +526,16 @@ input[type="range"].speed-slider::-moz-range-thumb {
     0 14px 34px rgba(0, 0, 0, 0.46);
 }
 
-/* YouTube iOS 26 Crystal-Clear Liquid Glass Sheet / Dialog Container */
-.liquid-glass-sheet {
+/* YouTube iOS 26 Crystal-Clear Liquid Glass Sheet / Modal Panel Container */
+.liquid-glass-sheet,
+.liquid-glass-panel {
   position: relative;
   isolation: isolate;
   background: linear-gradient(
     155deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(240, 248, 255, 0.64) 55%,
-    rgba(230, 242, 255, 0.72) 100%
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(240, 248, 255, 0.72) 55%,
+    rgba(230, 242, 255, 0.8) 100%
   );
   -webkit-backdrop-filter: blur(24px) saturate(205%) contrast(1.03) brightness(1.04);
   backdrop-filter: blur(24px) saturate(205%) contrast(1.03) brightness(1.04);
@@ -436,12 +546,13 @@ input[type="range"].speed-slider::-moz-range-thumb {
     0 20px 50px rgba(10, 25, 60, 0.22);
 }
 
-.dark .liquid-glass-sheet {
+.dark .liquid-glass-sheet,
+.dark .liquid-glass-panel {
   background: linear-gradient(
     155deg,
-    rgba(30, 38, 56, 0.52) 0%,
-    rgba(14, 18, 28, 0.62) 55%,
-    rgba(10, 12, 20, 0.72) 100%
+    rgba(28, 36, 54, 0.78) 0%,
+    rgba(14, 19, 30, 0.84) 55%,
+    rgba(10, 13, 22, 0.9) 100%
   );
   -webkit-backdrop-filter: blur(24px) saturate(210%) contrast(1.06) brightness(1.08);
   backdrop-filter: blur(24px) saturate(210%) contrast(1.06) brightness(1.08);
@@ -502,6 +613,14 @@ input[type="range"].speed-slider::-moz-range-thumb {
     radial-gradient(50% 38% at 86% 6%, rgba(56, 212, 255, 0.12) 0%, transparent 68%),
     radial-gradient(65% 48% at 50% 100%, rgba(18, 56, 140, 0.18) 0%, transparent 74%);
   background-attachment: fixed;
+}
+
+/* Avoid Android Chrome/WebView fixed-background scroll jank & dynamic URL bar jump */
+@media (max-width: 1023px), (pointer: coarse) {
+  .liquid-glass-canvas,
+  .dark .liquid-glass-canvas {
+    background-attachment: scroll;
+  }
 }
 
 /* Crystal-Clear Refractive Navigation / Top Header / Sidebar Rail Bar */

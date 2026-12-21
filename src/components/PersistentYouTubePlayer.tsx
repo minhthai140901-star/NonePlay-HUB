@@ -7,7 +7,46 @@ import React, {
   useCallback,
 } from 'react';
 import { VolumeX, Play, Loader2 } from 'lucide-react';
-import type { FitMode, PlayerMode } from '../types/video';
+import type { FitMode, PlayerMode, VideoQualityPreference } from '../types/video';
+
+export const YOUTUBE_QUALITY_PRIORITY = [
+  'highres',
+  'hd2160',
+  'hd1440',
+  'hd1080',
+  'hd720',
+  'large',
+  'medium',
+  'small',
+  'tiny',
+] as const;
+
+export function formatYouTubeQualityBadge(level: string | null | undefined): string {
+  switch (level) {
+    case 'highres':
+      return '8K';
+    case 'hd2160':
+      return '4K';
+    case 'hd1440':
+      return '2K';
+    case 'hd1080':
+      return '1080p';
+    case 'hd720':
+      return '720p';
+    case 'large':
+      return '480p';
+    case 'medium':
+      return '360p';
+    case 'small':
+      return '240p';
+    case 'tiny':
+      return '144p';
+    case 'max':
+      return 'MAX';
+    default:
+      return 'HD';
+  }
+}
 
 declare global {
   interface Window {
@@ -27,7 +66,9 @@ declare global {
 }
 
 interface YTPlayerInstance {
-  loadVideoById: (options: string | { videoId: string; startSeconds?: number }) => void;
+  loadVideoById: (
+    options: string | { videoId: string; startSeconds?: number; suggestedQuality?: string }
+  ) => void;
   cueVideoById: (videoId: string) => void;
   playVideo: () => void;
   pauseVideo: () => void;
@@ -42,6 +83,10 @@ interface YTPlayerInstance {
   setPlaybackRate: (rate: number) => void;
   getPlaybackRate: () => number;
   getAvailablePlaybackRates: () => number[];
+  setPlaybackQuality?: (suggestedQuality: string) => void;
+  setPlaybackQualityRange?: (minQuality: string, maxQuality?: string) => void;
+  getPlaybackQuality?: () => string;
+  getAvailableQualityLevels?: () => string[];
   getPlayerState: () => number;
   destroy: () => void;
 }
@@ -52,6 +97,7 @@ export interface PersistentPlayerHandle {
   seekTo: (seconds: number) => void;
   togglePlayPause: () => void;
   applySpeed: (rate: number) => void;
+  applyQuality: (quality: VideoQualityPreference) => void;
   applyAudioState: (muted: boolean, volume: number) => void;
   toggleFullscreen: () => void;
 }
@@ -63,6 +109,8 @@ interface PersistentYouTubePlayerProps {
   fitMode: FitMode;
   playerMode: PlayerMode;
   playbackRate: number;
+  preferredQuality: VideoQualityPreference;
+  progressPollMs?: number;
   volume: number;
   userMuted: boolean;
   isMini?: boolean;
@@ -74,6 +122,7 @@ interface PersistentYouTubePlayerProps {
   onUserMutedChange: (muted: boolean) => void;
   onVideoEnded: () => void;
   onRateCapChange: (info: { effectiveRate: number; maxNativeRate: number }) => void;
+  onQualityStateChange?: (info: { activeQuality: string; availableQualities: string[] }) => void;
 }
 
 let ytApiPromise: Promise<void> | null = null;
@@ -111,6 +160,8 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
       fitMode,
       playerMode,
       playbackRate,
+      preferredQuality,
+      progressPollMs = 250,
       volume,
       userMuted,
       isMini = false,
@@ -122,6 +173,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
       onUserMutedChange,
       onVideoEnded,
       onRateCapChange,
+      onQualityStateChange,
     },
     ref
   ) => {
@@ -136,10 +188,12 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     const activeVideoIdRef = useRef(videoId);
 
     const playbackRateRef = useRef(playbackRate);
+    const preferredQualityRef = useRef(preferredQuality);
     const volumeRef = useRef(volume);
     const userMutedRef = useRef(userMuted);
     const onVideoEndedRef = useRef(onVideoEnded);
     const onRateCapChangeRef = useRef(onRateCapChange);
+    const onQualityStateChangeRef = useRef(onQualityStateChange);
     const onPlayingChangeRef = useRef(onPlayingChange);
     const onProgressChangeRef = useRef(onProgressChange);
 
@@ -152,12 +206,77 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     const [stageRatioScale, setStageRatioScale] = useState(1.22);
 
     playbackRateRef.current = playbackRate;
+    preferredQualityRef.current = preferredQuality;
     volumeRef.current = volume;
     userMutedRef.current = userMuted;
     onVideoEndedRef.current = onVideoEnded;
     onRateCapChangeRef.current = onRateCapChange;
+    onQualityStateChangeRef.current = onQualityStateChange;
     onPlayingChangeRef.current = onPlayingChange;
     onProgressChangeRef.current = onProgressChange;
+
+    const resolveSuggestedQuality = useCallback(
+      (desired: VideoQualityPreference, availableLevels: string[]): string => {
+        if (desired === 'auto') return 'default';
+        const filtered = availableLevels.filter((q) => q && q !== 'auto' && q !== 'default');
+        if (desired === 'max') {
+          for (const tier of YOUTUBE_QUALITY_PRIORITY) {
+            if (filtered.includes(tier)) return tier;
+          }
+          return 'highres';
+        }
+        if (filtered.length === 0 || filtered.includes(desired)) {
+          return desired;
+        }
+        const desiredIdx = YOUTUBE_QUALITY_PRIORITY.indexOf(
+          desired as (typeof YOUTUBE_QUALITY_PRIORITY)[number]
+        );
+        if (desiredIdx >= 0) {
+          for (let i = desiredIdx; i < YOUTUBE_QUALITY_PRIORITY.length; i += 1) {
+            if (filtered.includes(YOUTUBE_QUALITY_PRIORITY[i])) {
+              return YOUTUBE_QUALITY_PRIORITY[i];
+            }
+          }
+          for (let i = desiredIdx - 1; i >= 0; i -= 1) {
+            if (filtered.includes(YOUTUBE_QUALITY_PRIORITY[i])) {
+              return YOUTUBE_QUALITY_PRIORITY[i];
+            }
+          }
+        }
+        return filtered[0] || 'hd1080';
+      },
+      []
+    );
+
+    const syncPlaybackQuality = useCallback(
+      (desired: VideoQualityPreference) => {
+        const player = playerRef.current;
+        if (!player || !isReadyRef.current) return;
+        try {
+          const available = (player.getAvailableQualityLevels?.() || []).filter(
+            (q) => q && q !== 'auto' && q !== 'default'
+          );
+          const target = resolveSuggestedQuality(desired, available);
+
+          if (desired === 'auto') {
+            player.setPlaybackQualityRange?.('tiny', 'highres');
+            player.setPlaybackQuality?.('default');
+          } else {
+            player.setPlaybackQualityRange?.(target, target);
+            player.setPlaybackQuality?.(target);
+          }
+
+          const current = player.getPlaybackQuality?.() || (target === 'default' ? 'hd1080' : target);
+          onQualityStateChangeRef.current?.({
+            activeQuality: current,
+            availableQualities: available,
+          });
+        } catch {
+          // ignore player API race
+        }
+      },
+      [resolveSuggestedQuality]
+    );
 
     const reportProgress = useCallback(() => {
       const player = playerRef.current;
@@ -308,6 +427,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
               }
 
               syncPlaybackRate(playbackRateRef.current);
+              syncPlaybackQuality(preferredQualityRef.current);
               reportProgress();
 
               // Immediately start playback when entering a video
@@ -346,6 +466,20 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
                 }
               }, 2400);
             },
+            onPlaybackQualityChange: (event: { data: string; target: YTPlayerInstance }) => {
+              if (disposed) return;
+              try {
+                const available = (event.target.getAvailableQualityLevels?.() || []).filter(
+                  (q) => q && q !== 'auto' && q !== 'default'
+                );
+                onQualityStateChangeRef.current?.({
+                  activeQuality: event.data || event.target.getPlaybackQuality?.() || 'hd1080',
+                  availableQualities: available,
+                });
+              } catch {
+                // ignore
+              }
+            },
             onStateChange: (event: { data: number; target: YTPlayerInstance }) => {
               if (disposed || !window.YT) return;
               const state = event.data;
@@ -365,7 +499,10 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
                 }
                 setIsBrowserMuted(event.target.isMuted?.() ?? false);
                 syncPlaybackRate(playbackRateRef.current);
+                syncPlaybackQuality(preferredQualityRef.current);
                 reportProgress();
+              } else if (state === YTState.BUFFERING) {
+                syncPlaybackQuality(preferredQualityRef.current);
               } else if (state === YTState.PAUSED) {
                 setIsPlaying(false);
                 onPlayingChangeRef.current?.(false);
@@ -377,6 +514,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
                 onVideoEndedRef.current();
               } else if (state === YTState.CUED) {
                 syncPlaybackRate(playbackRateRef.current);
+                syncPlaybackQuality(preferredQualityRef.current);
                 reportProgress();
                 try {
                   event.target.playVideo();
@@ -400,7 +538,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
         }
         playerRef.current = null;
       };
-    }, [syncPlaybackRate, reportProgress]);
+    }, [syncPlaybackRate, syncPlaybackQuality, reportProgress]);
 
     useEffect(() => {
       if (activeVideoIdRef.current === videoId) return;
@@ -415,31 +553,42 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
           player.unMute();
           player.setVolume(volumeRef.current);
         }
-        player.loadVideoById({ videoId, startSeconds: 0 });
+        const suggestedQuality =
+          preferredQualityRef.current === 'max'
+            ? 'highres'
+            : preferredQualityRef.current === 'auto'
+              ? 'default'
+              : preferredQualityRef.current;
+        player.loadVideoById({ videoId, startSeconds: 0, suggestedQuality });
         player.playVideo();
         setHasStarted(true);
         syncPlaybackRate(playbackRateRef.current);
+        syncPlaybackQuality(preferredQualityRef.current);
       } catch {
         // ignore
       }
-    }, [videoId, syncPlaybackRate]);
+    }, [videoId, syncPlaybackRate, syncPlaybackQuality]);
 
     useEffect(() => {
       syncPlaybackRate(playbackRate);
     }, [playbackRate, syncPlaybackRate]);
 
     useEffect(() => {
+      syncPlaybackQuality(preferredQuality);
+    }, [preferredQuality, syncPlaybackQuality]);
+
+    useEffect(() => {
       syncUnmuteAndVolume(userMuted, volume);
     }, [userMuted, volume, syncUnmuteAndVolume]);
 
-    // Lightweight timeline sync for NonePlay's external scrubber bar (no YouTube internal UI needed)
+    // Adaptive timeline sync matched to display refresh rate (60Hz -> 350ms, 90Hz -> 220ms, 120-144Hz -> 150ms)
     useEffect(() => {
       if (!playerReady) return;
       reportProgress();
       if (!isPlaying) return;
-      const timer = window.setInterval(reportProgress, 400);
+      const timer = window.setInterval(reportProgress, Math.max(120, progressPollMs));
       return () => window.clearInterval(timer);
-    }, [playerReady, isPlaying, videoId, reportProgress]);
+    }, [playerReady, isPlaying, videoId, progressPollMs, reportProgress]);
 
     const handleStartUnmuted = useCallback(() => {
       const player = playerRef.current;
@@ -483,9 +632,16 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
               player.unMute();
               player.setVolume(Math.max(1, volumeRef.current));
             }
-            player.loadVideoById({ videoId: nextVideoId, startSeconds: 0 });
+            const suggestedQuality =
+              preferredQualityRef.current === 'max'
+                ? 'highres'
+                : preferredQualityRef.current === 'auto'
+                  ? 'default'
+                  : preferredQualityRef.current;
+            player.loadVideoById({ videoId: nextVideoId, startSeconds: 0, suggestedQuality });
             player.playVideo();
             syncPlaybackRate(playbackRateRef.current);
+            syncPlaybackQuality(preferredQualityRef.current);
             setIsBrowserMuted(player.isMuted?.() ?? false);
           } catch {
             // ignore
@@ -538,6 +694,10 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
         applySpeed: (rate: number) => {
           syncPlaybackRate(rate);
         },
+        applyQuality: (quality: VideoQualityPreference) => {
+          preferredQualityRef.current = quality;
+          syncPlaybackQuality(quality);
+        },
         applyAudioState: (muted: boolean, vol: number) => {
           audioUnlockedRef.current = true;
           syncUnmuteAndVolume(muted, vol);
@@ -552,7 +712,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
           }
         },
       }),
-      [isPlaying, syncPlaybackRate, syncUnmuteAndVolume]
+      [isPlaying, syncPlaybackRate, syncPlaybackQuality, syncUnmuteAndVolume]
     );
 
     const restingScale = isMini ? 1 : fitMode === 'fill' ? stageRatioScale : 1;
@@ -563,7 +723,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
         ref={stageRef}
         className={`relative bg-black overflow-hidden select-none ${
           isFullscreen
-            ? 'w-screen h-screen'
+            ? 'w-[100dvw] h-[100dvh]'
             : isLandscapeFullscreen
               ? 'w-full h-full flex items-center justify-center'
               : 'w-full aspect-video'

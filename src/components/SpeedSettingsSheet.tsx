@@ -14,12 +14,24 @@ import {
   Monitor,
   Hand,
   Info,
+  Sparkles,
 } from 'lucide-react';
-import type { FitMode } from '../types/video';
+import type { FitMode, VideoQualityPreference } from '../types/video';
+import { formatYouTubeQualityBadge } from './PersistentYouTubePlayer';
 
 const SPEED_ROWS = [
   [0.5, 0.75, 1.0, 1.25],
   [1.5, 2.0, 2.5, 3.0],
+];
+
+const QUALITY_OPTIONS: { id: VideoQualityPreference; label: string }[] = [
+  { id: 'max', label: 'Tối đa' },
+  { id: 'hd2160', label: '4K' },
+  { id: 'hd1440', label: '2K' },
+  { id: 'hd1080', label: '1080p' },
+  { id: 'hd720', label: '720p' },
+  { id: 'large', label: '480p' },
+  { id: 'auto', label: 'Tự động' },
 ];
 
 interface SpeedSettingsSheetProps {
@@ -29,6 +41,10 @@ interface SpeedSettingsSheetProps {
   effectiveRate: number;
   maxNativeRate: number;
   onPlaybackRateChange: (rate: number) => void;
+  videoQuality: VideoQualityPreference;
+  activeQuality: string;
+  availableQualities: string[];
+  onVideoQualityChange: (quality: VideoQualityPreference) => void;
   brightnessPercent: number;
   onBrightnessChange: (val: number) => void;
   volume: number;
@@ -59,6 +75,10 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
   effectiveRate,
   maxNativeRate,
   onPlaybackRateChange,
+  videoQuality,
+  activeQuality,
+  availableQualities,
+  onVideoQualityChange,
   brightnessPercent,
   onBrightnessChange,
   volume,
@@ -122,7 +142,116 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
           </button>
         </div>
 
-        {/* 0. Smooth Playback Speed Card (0.25x - 3.0x + 2.5x & 3x presets) */}
+        {/* 1. Brightness & 2. Volume (Top Priority) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="liquid-glass-surface rounded-[20px] p-3.5">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
+                <Sun className="w-4 h-4 text-[#4F46E5] dark:text-[#8DA2FF]" />
+                <span>Độ sáng màn hình</span>
+              </span>
+              <span className="font-mono text-xs font-bold tabular-nums text-[#4F46E5] dark:text-[#8DA2FF]">
+                {brightnessPercent}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={30}
+              max={100}
+              step={5}
+              value={brightnessPercent}
+              onChange={(e) => onBrightnessChange(Number(e.target.value))}
+              aria-label="Độ sáng màn hình"
+              className="speed-slider w-full"
+              style={{
+                background: `linear-gradient(to right, #8DA2FF 0%, #4F46E5 ${((brightnessPercent - 30) / 70) * 100}%, rgba(148,163,184,0.25) ${((brightnessPercent - 30) / 70) * 100}%, rgba(148,163,184,0.25) 100%)`,
+                height: '7px',
+                borderRadius: '9999px',
+              }}
+            />
+          </div>
+
+          <div className="liquid-glass-surface rounded-[20px] p-3.5">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
+                {userMuted ? (
+                  <VolumeX className="w-4 h-4 text-[#6980A6]" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-[#3B95FF]" />
+                )}
+                <span>Âm lượng phát</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => onMutedChange(!userMuted)}
+                className="font-mono text-xs font-bold tabular-nums text-[#145CF0] dark:text-[#3B95FF]"
+              >
+                {userMuted ? 'Tắt tiếng' : `${volume}%`}
+              </button>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={userMuted ? 0 : volume}
+              onChange={(e) => onVolumeChange(Number(e.target.value))}
+              aria-label="Âm lượng phát"
+              className="speed-slider w-full"
+              style={{
+                background: `linear-gradient(to right, #339BFF 0%, #1665F8 ${userMuted ? 0 : volume}%, rgba(148,163,184,0.25) ${userMuted ? 0 : volume}%, rgba(148,163,184,0.25) 100%)`,
+                height: '7px',
+                borderRadius: '9999px',
+              }}
+            />
+          </div>
+        </div>
+
+        {/* 3. YouTube Maximum Resolution Selector */}
+        <div className="liquid-glass-surface rounded-[20px] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-[9px] bg-gradient-to-br from-[#38D4FF] to-[#1665F8] text-white flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <span className="text-sm font-semibold text-[#0B162C] dark:text-[#F2F7FF] truncate">
+                Độ phân giải YouTube
+              </span>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold bg-[#D4F1FF] dark:bg-[#0A324D] text-[#044A73] dark:text-[#38D4FF] shrink-0">
+              {formatYouTubeQualityBadge(activeQuality)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+            {QUALITY_OPTIONS.map((opt) => {
+              const selected = videoQuality === opt.id;
+              const unavailable =
+                opt.id !== 'max' &&
+                opt.id !== 'auto' &&
+                availableQualities.length > 0 &&
+                !availableQualities.includes(opt.id);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onVideoQualityChange(opt.id)}
+                  className={`min-h-[34px] px-1.5 rounded-[11px] text-[11px] font-bold transition-all active:scale-95 ${
+                    selected
+                      ? 'bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white shadow-sm'
+                      : unavailable
+                        ? 'liquid-glass-orb text-[#465A7D]/45 dark:text-[#9EB5D6]/40'
+                        : 'liquid-glass-orb text-[#465A7D] dark:text-[#DCEBFF]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 4. Smooth Playback Speed Card (0.25x - 3.0x + 2.5x & 3x presets) */}
         <div className="liquid-glass-surface rounded-[20px] p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -219,71 +348,6 @@ export const SpeedSettingsSheet: React.FC<SpeedSettingsSheetProps> = ({
               </span>
             </div>
           )}
-        </div>
-
-        {/* 1. Brightness & 2. Volume */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="liquid-glass-surface rounded-[20px] p-3.5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
-                <Sun className="w-4 h-4 text-[#4F46E5] dark:text-[#8DA2FF]" />
-                <span>Độ sáng màn hình</span>
-              </span>
-              <span className="font-mono text-xs font-bold tabular-nums text-[#4F46E5] dark:text-[#8DA2FF]">
-                {brightnessPercent}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min={30}
-              max={100}
-              step={5}
-              value={brightnessPercent}
-              onChange={(e) => onBrightnessChange(Number(e.target.value))}
-              aria-label="Độ sáng màn hình"
-              className="speed-slider w-full"
-              style={{
-                background: `linear-gradient(to right, #8DA2FF 0%, #4F46E5 ${((brightnessPercent - 30) / 70) * 100}%, rgba(148,163,184,0.25) ${((brightnessPercent - 30) / 70) * 100}%, rgba(148,163,184,0.25) 100%)`,
-                height: '7px',
-                borderRadius: '9999px',
-              }}
-            />
-          </div>
-
-          <div className="liquid-glass-surface rounded-[20px] p-3.5">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#0B162C] dark:text-[#F2F7FF] flex items-center gap-1.5">
-                {userMuted ? (
-                  <VolumeX className="w-4 h-4 text-[#6980A6]" />
-                ) : (
-                  <Volume2 className="w-4 h-4 text-[#3B95FF]" />
-                )}
-                <span>Âm lượng phát</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => onMutedChange(!userMuted)}
-                className="font-mono text-xs font-bold tabular-nums text-[#145CF0] dark:text-[#3B95FF]"
-              >
-                {userMuted ? 'Tắt tiếng' : `${volume}%`}
-              </button>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={userMuted ? 0 : volume}
-              onChange={(e) => onVolumeChange(Number(e.target.value))}
-              aria-label="Âm lượng phát"
-              className="speed-slider w-full"
-              style={{
-                background: `linear-gradient(to right, #339BFF 0%, #1665F8 ${userMuted ? 0 : volume}%, rgba(148,163,184,0.25) ${userMuted ? 0 : volume}%, rgba(148,163,184,0.25) 100%)`,
-                height: '7px',
-                borderRadius: '9999px',
-              }}
-            />
-          </div>
         </div>
 
         {/* 3. 4 Quick Shortcut Tiles: Aspect Fit/Fill, EQ, Sleep Timer, Eco Mode */}

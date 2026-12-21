@@ -17,6 +17,7 @@ import {
   Send,
 } from 'lucide-react';
 import type { ShieldPreferences } from '../types/video';
+import type { GoogleUserProfile } from '../lib/googleAuth';
 import { BrandMark } from './BrandMark';
 
 const SUPPORTER_RECEIPTS_KEY = 'noneplay_supporter_receipts_v1';
@@ -694,21 +695,21 @@ export const PrivacyAndLegalSection: React.FC<PrivacyAndLegalSectionProps> = ({
                   type="button"
                   onClick={() => setLegalModalTab(null)}
                   aria-label="Đóng"
-                  className="liquid-glass-orb w-8 h-8 rounded-full flex items-center justify-center text-[#465A7D] dark:text-white/80 active:scale-90 transition-transform"
+                  className="liquid-glass-orb w-9 h-9 rounded-full flex items-center justify-center text-[#465A7D] dark:text-white/80 active:scale-90 transition-transform"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* 2-Segment Toggle */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="liquid-glass-surface grid grid-cols-2 gap-1.5 p-1 rounded-full">
                 <button
                   type="button"
                   onClick={() => setLegalModalTab('terms')}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all ${
+                  className={`min-h-[40px] px-3 rounded-full text-xs sm:text-[13px] font-bold transition-all ${
                     legalModalTab === 'terms'
-                      ? 'liquid-glass-pill text-[#0B4FD6] dark:text-white border border-white/65 dark:border-white/55'
-                      : 'liquid-glass-orb text-[#465A7D] dark:text-[#9EB5D6]'
+                      ? 'bg-gradient-to-r from-[#339BFF] to-[#1665F8] text-white shadow-sm'
+                      : 'text-[#465A7D] dark:text-[#9EB5D6] hover:text-[#0B162C] dark:hover:text-white'
                   }`}
                 >
                   Điều khoản sử dụng
@@ -716,10 +717,10 @@ export const PrivacyAndLegalSection: React.FC<PrivacyAndLegalSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setLegalModalTab('privacy')}
-                  className={`min-h-[40px] px-3 rounded-xl text-xs sm:text-[13px] font-bold transition-all ${
+                  className={`min-h-[40px] px-3 rounded-full text-xs sm:text-[13px] font-bold transition-all ${
                     legalModalTab === 'privacy'
-                      ? 'liquid-glass-pill text-[#0B4FD6] dark:text-white border border-white/65 dark:border-white/55'
-                      : 'liquid-glass-orb text-[#465A7D] dark:text-[#9EB5D6]'
+                      ? 'bg-gradient-to-r from-[#339BFF] to-[#1665F8] text-white shadow-sm'
+                      : 'text-[#465A7D] dark:text-[#9EB5D6] hover:text-[#0B162C] dark:hover:text-white'
                   }`}
                 >
                   Chính sách bảo mật
@@ -782,7 +783,7 @@ export const PrivacyAndLegalSection: React.FC<PrivacyAndLegalSectionProps> = ({
                   type="button"
                   onClick={() => setLicensesOpen(false)}
                   aria-label="Đóng"
-                  className="liquid-glass-orb w-8 h-8 rounded-full flex items-center justify-center text-[#465A7D] dark:text-white/80 active:scale-90 transition-transform"
+                  className="liquid-glass-orb w-9 h-9 rounded-full flex items-center justify-center text-[#465A7D] dark:text-white/80 active:scale-90 transition-transform"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -887,7 +888,7 @@ export const PrivacyAndLegalSection: React.FC<PrivacyAndLegalSectionProps> = ({
                   type="button"
                   onClick={() => setPinSetupOpen(false)}
                   aria-label="Đóng"
-                  className="liquid-glass-orb w-8 h-8 rounded-full flex items-center justify-center text-[#465A7D] dark:text-white/80"
+                  className="liquid-glass-orb w-9 h-9 rounded-full flex items-center justify-center text-[#465A7D] dark:text-white/80 active:scale-90 transition-transform"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -954,6 +955,7 @@ export const PrivacyAndLegalSection: React.FC<PrivacyAndLegalSectionProps> = ({
 interface PrivacySecurityOverlaysProps {
   blurOnAppSwitch: boolean;
   biometricLocked: boolean;
+  googleUser?: GoogleUserProfile | null;
   onUnlockBiometric: () => void;
   onEmergencyResetData: () => void;
 }
@@ -961,6 +963,7 @@ interface PrivacySecurityOverlaysProps {
 export const PrivacySecurityOverlays: React.FC<PrivacySecurityOverlaysProps> = ({
   blurOnAppSwitch,
   biometricLocked,
+  googleUser = null,
   onUnlockBiometric,
   onEmergencyResetData,
 }) => {

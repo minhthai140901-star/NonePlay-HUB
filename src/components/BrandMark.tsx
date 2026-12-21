@@ -1,16 +1,50 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import type { GoogleUserProfile } from '../lib/googleAuth';
 
 /**
  * Exact 3D Isometric Frosted Sapphire Glass brand mark ported from NonePlayGlassLogo
- * in app/src/main/java/com/example/ui/components/GlassConceptIcons.kt
- * (deep royal cobalt 3D side bevel + frosted glacial sky-blue glass plate + vivid cobalt play prism).
+ * in app/src/main/java/com/example/ui/components/GlassConceptIcons.kt.
+ * Automatically transitions to the signed-in user's avatar logo when authenticated.
  */
-export const BrandMark: React.FC<{ className?: string }> = ({ className = 'w-9 h-9' }) => {
+export const BrandMark: React.FC<{
+  className?: string;
+  user?: GoogleUserProfile | null;
+}> = ({ className = 'w-9 h-9', user = null }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const bevelId = `npbevel${uid}`;
   const plateId = `npplate${uid}`;
   const rimId = `nprim${uid}`;
   const playId = `npplay${uid}`;
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [user?.photoURL]);
+
+  if (user) {
+    const initial =
+      (user.displayName || user.email || 'U').trim().charAt(0).toUpperCase() || 'U';
+    return (
+      <div
+        className={`liquid-glass-orb relative shrink-0 rounded-[28%] p-[2px] flex items-center justify-center overflow-hidden ring-1 ring-white/55 shadow-[0_4px_14px_rgba(22,101,248,0.35)] ${className}`}
+        aria-hidden="true"
+      >
+        {user.photoURL && !imgError ? (
+          <img
+            src={user.photoURL}
+            alt={user.displayName || 'Logo người dùng'}
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+            className="w-full h-full object-cover rounded-[24%]"
+          />
+        ) : (
+          <span className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#339BFF] to-[#0A39D6] text-white font-display font-bold text-[13px] flex items-center justify-center">
+            {initial}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

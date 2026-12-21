@@ -504,10 +504,21 @@ async function resolveVideoMetadata(videoId: string): Promise<ResolvedVideo> {
   return resolved;
 }
 
-async function searchYouTube(query: string): Promise<ResolvedVideo[]> {
+function shuffleFreshList<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+async function searchYouTube(query: string, forceRefresh = false): Promise<ResolvedVideo[]> {
   const normalizedQuery = query.trim().toLowerCase();
-  const cached = searchCache.get(normalizedQuery);
-  if (cached) return cached;
+  if (!forceRefresh) {
+    const cached = searchCache.get(normalizedQuery);
+    if (cached) return cached;
+  }
 
   const results: ResolvedVideo[] = [];
 
@@ -579,6 +590,218 @@ async function searchYouTube(query: string): Promise<ResolvedVideo[]> {
     searchCache.set(normalizedQuery, results);
   }
   return results;
+}
+
+const shortsCache = new BoundedCache<ResolvedVideo[]>(30, 15 * 60 * 1000);
+
+const SHORTS_TOPIC_QUERIES: Record<string, string> = {
+  trending: 'shorts việt nam thịnh hành #shorts',
+  music: 'nhạc việt remix cover #shorts',
+  gaming: 'gaming highlight liên quân valorant #shorts',
+  tech: 'công nghệ review điện thoại ai #shorts',
+  comedy: 'hài hước vui nhộn #shorts',
+  travel: 'du lịch thiên nhiên ẩm thực #shorts',
+};
+
+function parseDurationToSeconds(text: string): number | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  const parts = clean.split(':').map((n) => Number.parseInt(n, 10));
+  if (parts.some((n) => !Number.isFinite(n))) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+}
+
+function collectShortsFromNode(
+  node: any,
+  out: ResolvedVideo[],
+  seen: Set<string>,
+  depth = 0
+): void {
+  if (!node || typeof node !== 'object' || depth > 28 || out.length >= 20) return;
+
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectShortsFromNode(item, out, seen, depth + 1);
+      if (out.length >= 20) break;
+    }
+    return;
+  }
+
+  // Pattern 1: Newer YouTube shortsLockupViewModel (vertical reels shelf)
+  if (node.shortsLockupViewModel) {
+    const vm = node.shortsLockupViewModel;
+    const vid =
+      vm?.onTap?.innertubeCommand?.reelWatchEndpoint?.videoId ||
+      vm?.entityId?.replace(/^shorts-shelf-item-/, '');
+    if (typeof vid === 'string' && VIDEO_ID_REGEX.test(vid) && !seen.has(vid)) {
+      seen.add(vid);
+      const title =
+        vm?.overlayMetadata?.primaryText?.content ||
+        vm?.accessibilityText?.split(',')[0] ||
+        'YouTube Shorts';
+      const views = vm?.overlayMetadata?.secondaryText?.content || 'Shorts';
+      const rawThumb =
+        vm?.thumbnail?.sources?.[vm.thumbnail.sources.length - 1]?.url ||
+        vm?.thumbnail?.sources?.[0]?.url;
+      out.push({
+        id: vid,
+        title: String(title).slice(0, 140),
+        channelName: 'YouTube Shorts',
+        channelAvatar: null,
+        viewsText: String(views).slice(0, 60),
+        publishedText: 'Shorts',
+        durationText: 'Shorts',
+        thumbnail: normalizeImageUrl(rawThumb) || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+      });
+    }
+  }
+
+  // Pattern 2: Classic reelItemRenderer
+  if (node.reelItemRenderer) {
+    const ri = node.reelItemRenderer;
+    const vid = ri?.videoId;
+    if (typeof vid === 'string' && VIDEO_ID_REGEX.test(vid) && !seen.has(vid)) {
+      seen.add(vid);
+      const thumbs = ri?.thumbnail?.thumbnails;
+      const rawThumb =
+        Array.isArray(thumbs) && thumbs.length > 0
+          ? thumbs[thumbs.length - 1]?.url || thumbs[0]?.url
+          : null;
+      out.push({
+        id: vid,
+        title: (extractText(ri?.headline) || 'YouTube Shorts').slice(0, 140),
+        channelName: 'YouTube Shorts',
+        channelAvatar: null,
+        viewsText: extractText(ri?.viewCountText) || 'Shorts',
+        publishedText: 'Shorts',
+        durationText: 'Shorts',
+        thumbnail: normalizeImageUrl(rawThumb) || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+      });
+    }
+  }
+
+  // Pattern 3: Short videoRenderer (<= 180 seconds or /shorts/ endpoint)
+  if (node.videoRenderer) {
+    const vr = node.videoRenderer;
+    const vid = vr?.videoId;
+    const durText = extractText(vr?.lengthText);
+    const durSec = parseDurationToSeconds(durText);
+    const isShortEndpoint = Boolean(vr?.navigationEndpoint?.reelWatchEndpoint);
+    if (
+      typeof vid === 'string' &&
+      VIDEO_ID_REGEX.test(vid) &&
+      !seen.has(vid) &&
+      (isShortEndpoint || (durSec !== null && durSec > 0 && durSec <= 180))
+    ) {
+      seen.add(vid);
+      const channelThumbs =
+        vr?.channelThumbnailSupportedRenderers?.channelThumbnailWithLinkRenderer?.thumbnail
+          ?.thumbnails;
+      const rawAvatar =
+        Array.isArray(channelThumbs) && channelThumbs.length > 0
+          ? channelThumbs[channelThumbs.length - 1]?.url || channelThumbs[0]?.url
+          : null;
+      const canonicalBaseUrl =
+        vr?.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl;
+      const channelHandle =
+        typeof canonicalBaseUrl === 'string' && canonicalBaseUrl.startsWith('/@')
+          ? canonicalBaseUrl.slice(1)
+          : undefined;
+      const channelId = vr?.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.browseId;
+
+      out.push({
+        id: vid,
+        title: (extractText(vr.title) || 'YouTube Shorts').slice(0, 140),
+        channelName: (
+          extractText(vr.ownerText) ||
+          extractText(vr.longBylineText) ||
+          'Kênh YouTube'
+        ).slice(0, 90),
+        channelHandle,
+        channelId,
+        channelAvatar: normalizeImageUrl(rawAvatar),
+        viewsText: extractText(vr.shortViewCountText) || extractText(vr.viewCountText) || 'Shorts',
+        publishedText: extractText(vr.publishedTimeText) || 'Gần đây',
+        durationText: durText || 'Shorts',
+        thumbnail: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+      });
+    }
+  }
+
+  for (const key of Object.keys(node)) {
+    if (key === 'shortsLockupViewModel' || key === 'reelItemRenderer' || key === 'videoRenderer') {
+      continue;
+    }
+    const child = node[key];
+    if (child && typeof child === 'object') {
+      collectShortsFromNode(child, out, seen, depth + 1);
+      if (out.length >= 20) break;
+    }
+  }
+}
+
+async function fetchYouTubeShorts(topicKey: string, forceRefresh = false): Promise<ResolvedVideo[]> {
+  const safeTopic = Object.prototype.hasOwnProperty.call(SHORTS_TOPIC_QUERIES, topicKey)
+    ? topicKey
+    : 'trending';
+  if (!forceRefresh) {
+    const cached = shortsCache.get(safeTopic);
+    if (cached && cached.length > 0) return cached;
+  }
+
+  const query = SHORTS_TOPIC_QUERIES[safeTopic];
+  const results: ResolvedVideo[] = [];
+  const seen = new Set<string>();
+
+  const candidateUrls = [
+    `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=vi&gl=VN`,
+    `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=EgIYAQ%3D%3D&hl=vi&gl=VN`,
+  ];
+
+  for (const url of candidateUrls) {
+    if (results.length >= 10) break;
+    try {
+      const resp = await fetch(url, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(9000),
+      });
+      if (resp.ok) {
+        const html = await resp.text();
+        const initialData: any = extractBalancedJson(html, 'var ytInitialData =');
+        if (initialData) {
+          collectShortsFromNode(initialData, results, seen);
+        }
+      }
+    } catch {
+      // try next candidate URL
+    }
+  }
+
+  // Enrich Shorts missing real channel names or channel logos via fast resolve/avatar cache
+  const needMeta = results
+    .filter((r) => !r.channelAvatar || r.channelName === 'YouTube Shorts')
+    .slice(0, 12);
+  await Promise.all(
+    needMeta.map(async (item) => {
+      try {
+        const meta = await resolveVideoMetadata(item.id);
+        item.channelName = meta.channelName || item.channelName;
+        item.channelHandle = meta.channelHandle || item.channelHandle;
+        item.channelId = meta.channelId || item.channelId;
+        item.channelAvatar = meta.channelAvatar || item.channelAvatar;
+      } catch {
+        // ignore
+      }
+    })
+  );
+
+  const finalResults = forceRefresh && results.length > 1 ? shuffleFreshList(results) : results;
+  if (finalResults.length > 0) {
+    shortsCache.set(safeTopic, finalResults);
+  }
+  return finalResults;
 }
 
 async function startServer() {
@@ -678,6 +901,21 @@ async function startServer() {
     }
   });
 
+  app.get('/api/youtube/shorts', async (req, res) => {
+    const rawTopic = typeof req.query.topic === 'string' ? req.query.topic.trim().toLowerCase() : 'trending';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    if (rawTopic.length > 32 || !/^[a-z0-9_-]*$/.test(rawTopic)) {
+      res.status(400).json({ error: 'Chủ đề Shorts không hợp lệ.', shorts: [] });
+      return;
+    }
+    try {
+      const shorts = await fetchYouTubeShorts(rawTopic || 'trending', forceRefresh);
+      res.json({ topic: rawTopic || 'trending', shorts });
+    } catch {
+      res.status(502).json({ topic: rawTopic || 'trending', shorts: [] });
+    }
+  });
+
   app.get('/api/youtube/avatar-proxy', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
     if (rawUrl.length > 600) {
@@ -747,7 +985,9 @@ async function startServer() {
       }
     }
 
-    const results = await searchYouTube(rawQ);
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const rawResults = await searchYouTube(rawQ, forceRefresh);
+    const results = forceRefresh && rawResults.length > 1 ? shuffleFreshList(rawResults) : rawResults;
     res.json({ results, directMatch: false });
   });
 
@@ -1051,6 +1291,7 @@ async function startServer() {
         middlewareMode: true,
         allowedHosts: true,
         hmr: false,
+        ws: false,
       },
       appType: 'spa',
     });

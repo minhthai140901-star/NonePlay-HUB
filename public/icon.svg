@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="36" y1="24" x2="476" y2="492" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17316E" />
+      <stop offset="48%" stop-color="#0D1938" />
+      <stop offset="100%" stop-color="#070B16" />
+    </linearGradient>
+    <radialGradient id="glow" cx="150" cy="120" r="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B95FF" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#3B95FF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="frameRim" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.48" />
+      <stop offset="50%" stop-color="#60B3FF" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#9BD1FF" stop-opacity="0.34" />
+    </linearGradient>
+    <linearGradient id="bevel" x1="60" y1="0" x2="14" y2="85" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#339BFF" />
+      <stop offset="50%" stop-color="#1665F8" />
+      <stop offset="100%" stop-color="#0A39D6" />
+    </linearGradient>
+    <linearGradient id="plate" x1="32" y1="12" x2="86" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CBE8FF" stop-opacity="0.98" />
+      <stop offset="55%" stop-color="#7DC4FF" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#5FA8FA" stop-opacity="0.9" />
+    </linearGradient>
+    <linearGradient id="rim" x1="28" y1="14" x2="86" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#AAD6FF" stop-opacity="0.85" />
+    </linearGradient>
+    <linearGradient id="play" x1="72" y1="44" x2="46" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#339BFF" />
+      <stop offset="50%" stop-color="#1665F8" />
+      <stop offset="100%" stop-color="#0A39D6" />
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#bg)" />
+  <rect x="0" y="0" width="512" height="512" rx="116" fill="url(#glow)" />
+  <rect x="8" y="8" width="496" height="496" rx="108" stroke="url(#frameRim)" stroke-width="6" />
+
+  <g transform="translate(76 76) scale(3.6)">
+    <path
+      d="M14 34 Q14 23 24 18 L59 5 Q69 1 76 9 L84 16 L35 87 L23 84 Q14 79 14 68 Z"
+      fill="url(#bevel)"
+    />
+    <path
+      d="M29 37 Q29 27 38 23 L74 10 Q86 6 86 20 L86 63 Q86 74 76 79 L40 92 Q29 96 29 82 Z"
+      fill="url(#plate)"
+      stroke="url(#rim)"
+      stroke-width="5.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M48 38 L73 46 L48 71 Z"
+      fill="url(#play)"
+      stroke="#FFFFFF"
+      stroke-opacity="0.92"
+      stroke-width="7.5"
+      stroke-linejoin="round"
+      paint-order="stroke fill"
+    />
+  </g>
+</svg>

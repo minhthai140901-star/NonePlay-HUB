@@ -636,10 +636,10 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
   return (
     <div className={isFullscreenMode ? 'relative w-full h-full' : 'relative'}>
       {miniCollapsed && !hideCollapsedBanner && (
-        <div className="mb-2 mx-4 lg:mx-0 px-4 py-3 rounded-2xl bg-[#0D1629] border border-slate-700/45 flex items-center justify-between gap-3">
+        <div className="mb-2 mx-4 lg:mx-0 px-4 py-3 rounded-[22px] liquid-glass-surface flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-blue-300">Đang phát ở chế độ thu nhỏ</p>
-            <p className="text-xs text-slate-400 truncate">
+            <p className="text-xs font-semibold text-[#145CF0] dark:text-[#7FD9FF]">Đang phát ở chế độ thu nhỏ</p>
+            <p className="text-xs text-[#465A7D] dark:text-[#9EB5D6] truncate">
               Kéo thanh phát Liquid Glass lên để bung khung 16:9
             </p>
           </div>
@@ -650,7 +650,7 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
               fireSpringPulse();
               onMiniCollapsedChange(false);
             }}
-            className="min-h-[40px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white whitespace-nowrap shrink-0 active:scale-95 transition-all"
+            className="min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#339BFF] via-[#1665F8] to-[#0A39D6] text-xs font-semibold text-white whitespace-nowrap shrink-0 shadow-[0_6px_16px_rgba(22,101,248,0.38)] active:scale-95 transition-all"
           >
             Mở rộng
           </button>
@@ -812,8 +812,9 @@ export const InteractivePlayerSheet: React.FC<InteractivePlayerSheetProps> = ({
               onPointerMove={handleStagePointerMove}
               onPointerUp={finishStageGesture}
               onPointerCancel={finishStageGesture}
+              onContextMenu={(e) => e.preventDefault()}
               aria-hidden="true"
-              className="absolute inset-0 z-20 touch-none cursor-pointer"
+              className="absolute inset-0 z-20 touch-none cursor-pointer android-gesture-surface"
             />
           )}
 

@@ -109,7 +109,7 @@ function loadSavedDock(): DockAnchor {
   } catch {
     // ignore storage errors
   }
-  return { edge: 'right', ratio: 0.68 };
+  return { edge: 'right', ratio: 0.88 };
 }
 
 function getSafeBounds(vp: VisibleViewportRect, orbSize: number) {

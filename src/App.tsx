@@ -31,7 +31,6 @@ import {
   BellRing,
   ChevronRight,
 } from 'lucide-react';
-import { SAMPLE_VIDEOS } from './data/sampleVideos';
 import {
   NONEPLAY_CATEGORIES,
   type ContentTab,
@@ -41,8 +40,10 @@ import {
   type ShieldPreferences,
   type VideoComment,
   type VideoItem,
+  type VideoQualityPreference,
 } from './types/video';
 import { usePlayerPreferences } from './hooks/usePlayerPreferences';
+import { useDisplayOptimization } from './hooks/useDisplayOptimization';
 import { BrandMark, GlassIconButton } from './components/BrandMark';
 import { ChannelAvatar } from './components/ChannelAvatar';
 import { FloatingGlassDock, DesktopNavigationRail } from './components/FloatingGlassDock';
@@ -50,6 +51,7 @@ import { VideoFeedView, HorizontalDragStrip } from './components/VideoFeedView';
 import { InteractivePlayerSheet } from './components/InteractivePlayerSheet';
 import {
   PersistentYouTubePlayer,
+  formatYouTubeQualityBadge,
   preloadYouTubeIframeAPI,
   type PersistentPlayerHandle,
 } from './components/PersistentYouTubePlayer';
@@ -72,24 +74,68 @@ import {
   PIN_HASH_STORAGE_KEY,
 } from './components/PrivacyAndLegalSection';
 import {
+  clearGoogleAccessToken,
   formatGoogleAuthError,
+  getYouTubeAccessToken,
   signInWithGoogle,
   signOutGoogle,
   subscribeGoogleAuthState,
   type GoogleUserProfile,
 } from './lib/googleAuth';
-import { HeaderGoogleAccountControl } from './components/GoogleAccountCard';
+import {
+  fetchYouTubeAccountData,
+  fetchYouTubePlaylistVideos,
+  getAccountHistoryKey,
+  getAccountSavedKey,
+  readAccountSavedVideos,
+  readAccountWatchHistory,
+  writeAccountSavedVideos,
+  writeAccountWatchHistory,
+  YouTubeAuthExpiredError,
+  type WatchedVideoRecord,
+  type YouTubeAccountSnapshot,
+  type YouTubeUserPlaylist,
+} from './lib/youtubeAccount';
+import { GoogleUserAvatar, HeaderGoogleAccountControl } from './components/GoogleAccountCard';
+import {
+  ShortsFeedView,
+  type ShortsLaunchPayload,
+  type ShortsTopic,
+} from './components/ShortsFeedView';
+import { OfflineIndicator, PWAInstallHeaderButton } from './components/PWAInstallControl';
+import { useAndroidBackNavigation } from './hooks/useAndroidBackNavigation';
+import { evaluateNavDoubleTap, type NavTapState } from './utils/navDoubleTap';
+
+function mapCategoryToShortsTopic(cat: FeedCategory): ShortsTopic {
+  switch (cat) {
+    case 'music':
+    case 'lofi':
+      return 'music';
+    case 'tech':
+    case 'coding':
+    case 'science':
+      return 'tech';
+    case 'travel':
+      return 'travel';
+    case 'podcast':
+      return 'comedy';
+    case 'trending':
+    default:
+      return 'trending';
+  }
+}
 
 const SAVED_STORAGE_KEY = 'noneplay_saved_ids_v1';
 const HISTORY_STORAGE_KEY = 'noneplay_history_ids_v1';
 const SUBSCRIBED_CHANNELS_KEY = 'noneplay_subscribed_channels_v1';
 const SHIELD_STORAGE_KEY = 'noneplay_shield_prefs_v1';
+const SHORTS_FEATURE_MIGRATED_KEY = 'noneplay_shorts_enabled_v1';
 const EQ_STORAGE_KEY = 'noneplay_eq_settings_v1';
 
 const DEFAULT_SHIELD_PREFS: ShieldPreferences = {
   adBlockerEnabled: true,
   cosmeticFilterEnabled: true,
-  hideShorts: true,
+  hideShorts: false,
   focusMode: false,
   preferWebPlayer: false,
   backgroundPlayEnabled: true,
@@ -100,6 +146,7 @@ const DEFAULT_SHIELD_PREFS: ShieldPreferences = {
   biometricLockEnabled: false,
   blurOnAppSwitch: false,
   feedAutoplayMode: 'always',
+  refreshRateMode: 'adaptive',
 };
 
 const DEFAULT_EQ: EqSettings = {
@@ -141,27 +188,54 @@ export default function App() {
     toggleFitMode,
     setPlayerMode,
     setAutoplayNext,
+    setVideoQuality,
   } = usePlayerPreferences();
 
   const [activeNav, setActiveNav] = useState<MainNavTab>('home');
   const [category, setCategory] = useState<FeedCategory>('trending');
-  const [videos, setVideos] = useState<VideoItem[]>(SAMPLE_VIDEOS);
-  const [feedLoading, setFeedLoading] = useState(false);
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [feedLoading, setFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [homeShortsByTopic, setHomeShortsByTopic] = useState<
+    Partial<Record<ShortsTopic, VideoItem[]>>
+  >({});
+  const [homeShortsLoading, setHomeShortsLoading] = useState(false);
+  const [shortsLaunch, setShortsLaunch] = useState<ShortsLaunchPayload | null>(null);
+  const [shortsRefreshSignal, setShortsRefreshSignal] = useState(0);
+  const lastNavTapRef = useRef<NavTapState | null>(null);
   const [loadingAvatars, setLoadingAvatars] = useState<Record<string, boolean>>({});
 
-  // Persistent NonePlay library & preferences
-  const [savedIds, setSavedIds] = useState<string[]>(() =>
-    readStoredArray(SAVED_STORAGE_KEY, [SAMPLE_VIDEOS[0].id])
+  // Persistent per-account Watch Later & Watch History (100% real user actions, empty until used)
+  const [savedVideosList, setSavedVideosList] = useState<VideoItem[]>(() =>
+    readAccountSavedVideos(null)
   );
-  const [historyIds, setHistoryIds] = useState<string[]>(() =>
-    readStoredArray(HISTORY_STORAGE_KEY, [SAMPLE_VIDEOS[0].id, SAMPLE_VIDEOS[2].id])
+  const [watchHistory, setWatchHistory] = useState<WatchedVideoRecord[]>(() =>
+    readAccountWatchHistory(null)
   );
-  const [shieldPrefs, setShieldPrefs] = useState<ShieldPreferences>(() => ({
-    ...readStoredJson(SHIELD_STORAGE_KEY, DEFAULT_SHIELD_PREFS),
-    brightnessPercent: 100,
-  }));
+  const savedIds = useMemo(() => savedVideosList.map((v) => v.id), [savedVideosList]);
+  const [shieldPrefs, setShieldPrefs] = useState<ShieldPreferences>(() => {
+    const stored = readStoredJson(SHIELD_STORAGE_KEY, DEFAULT_SHIELD_PREFS);
+    let hideShorts = stored.hideShorts;
+    try {
+      if (!window.localStorage.getItem(SHORTS_FEATURE_MIGRATED_KEY)) {
+        hideShorts = false;
+        window.localStorage.setItem(SHORTS_FEATURE_MIGRATED_KEY, '1');
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    return {
+      ...stored,
+      hideShorts,
+      brightnessPercent: 100,
+    };
+  });
   const [eqSettings, setEqSettings] = useState<EqSettings>(() =>
     readStoredJson(EQ_STORAGE_KEY, DEFAULT_EQ)
+  );
+  const displayProfile = useDisplayOptimization(
+    shieldPrefs.refreshRateMode ?? 'adaptive',
+    shieldPrefs.ecoModeEnabled
   );
 
   // Active player state (null initially so Home opens directly onto the NonePlay DiscoverScreen!)
@@ -189,6 +263,10 @@ export default function App() {
   const [isLooping, setIsLooping] = useState(false);
   const [contentTab, setContentTab] = useState<ContentTab>('upnext');
   const [rateInfo, setRateInfo] = useState({ effectiveRate: 1, maxNativeRate: 2 });
+  const [qualityInfo, setQualityInfo] = useState<{
+    activeQuality: string;
+    availableQualities: string[];
+  }>({ activeQuality: 'hd2160', availableQualities: [] });
 
   // Sheets, Bubble, Dialogs & Comments
   const [bubbleExpanded, setBubbleExpanded] = useState(false);
@@ -197,6 +275,7 @@ export default function App() {
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
   const [pasteLinkOpen, setPasteLinkOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [shareTargetVideo, setShareTargetVideo] = useState<VideoItem | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeChannel, setActiveChannel] = useState<ChannelTarget | null>(null);
   const [subscribedChannels, setSubscribedChannels] = useState<ChannelTarget[]>(() => {
@@ -242,19 +321,7 @@ export default function App() {
     } catch {
       // ignore
     }
-    const defaults = new Map<string, ChannelTarget>();
-    SAMPLE_VIDEOS.forEach((v) => {
-      const k = v.channelName.trim().toLowerCase();
-      if (!defaults.has(k)) {
-        defaults.set(k, {
-          name: v.channelName,
-          handle: v.channelHandle,
-          avatar: v.channelAvatar,
-          bannerThumb: v.thumbnail,
-        });
-      }
-    });
-    return Array.from(defaults.values());
+    return [];
   });
   const [sleepTimerRemainingSeconds, setSleepTimerRemainingSeconds] = useState<number | null>(null);
   const [biometricLocked, setBiometricLocked] = useState<boolean>(() => {
@@ -305,18 +372,93 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  // Real YouTube Account Data (Subscriptions, Channel Uploads, Liked Videos, Playlists)
+  const [ytAccountData, setYtAccountData] = useState<YouTubeAccountSnapshot | null>(null);
+  const [ytSyncing, setYtSyncing] = useState(false);
+  const [ytNeedsReauth, setYtNeedsReauth] = useState(false);
+  const [ytError, setYtError] = useState<string | null>(null);
+  const [selectedPlaylist, setSelectedPlaylist] = useState<YouTubeUserPlaylist | null>(null);
+  const [selectedPlaylistVideos, setSelectedPlaylistVideos] = useState<VideoItem[]>([]);
+  const [selectedPlaylistLoading, setSelectedPlaylistLoading] = useState(false);
+  const [openSubscriptionsAllSignal, setOpenSubscriptionsAllSignal] = useState(0);
+
   const playerRef = useRef<PersistentPlayerHandle | null>(null);
   const hydratedIdsRef = useRef<Set<string>>(new Set());
   const toastTimerRef = useRef<number | null>(null);
   const speedBeforeHoldRef = useRef<number | null>(null);
   const lastScrollYRef = useRef(0);
   const scrollDeltaAccRef = useRef(0);
+  const ytSyncAbortRef = useRef<AbortController | null>(null);
+  const playlistAbortRef = useRef<AbortController | null>(null);
+  const activeUidRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2600);
   }, []);
+
+  const syncYouTubeAccountData = useCallback(
+    async (tokenOverride?: string | null) => {
+      const token = tokenOverride ?? getYouTubeAccessToken();
+      if (!token) {
+        setYtNeedsReauth(true);
+        return;
+      }
+
+      ytSyncAbortRef.current?.abort();
+      const controller = new AbortController();
+      ytSyncAbortRef.current = controller;
+
+      setYtSyncing(true);
+      setYtError(null);
+      setYtNeedsReauth(false);
+
+      try {
+        const snapshot = await fetchYouTubeAccountData(token, controller.signal);
+        if (controller.signal.aborted) return;
+        setYtAccountData(snapshot);
+        setYtNeedsReauth(false);
+        setYtError(null);
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof YouTubeAuthExpiredError) {
+          clearGoogleAccessToken();
+          setYtNeedsReauth(true);
+          setYtError(err.message);
+        } else {
+          setYtError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể đồng bộ dữ liệu YouTube lúc này. Vui lòng thử lại.'
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setYtSyncing(false);
+        }
+      }
+    },
+    []
+  );
+
+  // Switch per-account Watch History & Watch Later cleanly whenever the signed-in Google UID changes
+  useEffect(() => {
+    const nextUid = googleUser?.uid ?? null;
+    if (activeUidRef.current === nextUid) return;
+    activeUidRef.current = nextUid;
+
+    const acctHistory = readAccountWatchHistory(nextUid);
+    const acctSaved = readAccountSavedVideos(nextUid);
+
+    if (nextUid) {
+      setWatchHistory(acctHistory);
+      setSavedVideosList(acctSaved);
+    } else {
+      setWatchHistory(acctHistory);
+      setSavedVideosList(acctSaved);
+    }
+  }, [googleUser?.uid]);
 
   useEffect(() => {
     let active = true;
@@ -325,6 +467,23 @@ export default function App() {
         if (!active) return;
         setGoogleUser(user);
         setAuthLoading(false);
+        if (!user) {
+          ytSyncAbortRef.current?.abort();
+          playlistAbortRef.current?.abort();
+          setYtAccountData(null);
+          setYtSyncing(false);
+          setYtNeedsReauth(false);
+          setYtError(null);
+          setSelectedPlaylist(null);
+          setSelectedPlaylistVideos([]);
+        } else {
+          const token = getYouTubeAccessToken();
+          if (token) {
+            void syncYouTubeAccountData(token);
+          } else {
+            setYtNeedsReauth(true);
+          }
+        }
       });
       return () => {
         active = false;
@@ -336,17 +495,19 @@ export default function App() {
         active = false;
       };
     }
-  }, []);
+  }, [syncYouTubeAccountData]);
 
   const handleGoogleSignIn = useCallback(async () => {
     setAuthError(null);
     setAuthBusy(true);
     try {
-      const profile = await signInWithGoogle();
+      const { profile } = await signInWithGoogle({ includeYouTubeScope: false });
       setGoogleUser(profile);
+      setYtNeedsReauth(true);
+      setYtError(null);
       showToast(`Chào mừng ${profile.displayName || profile.email || 'bạn'} đến với NonePlay`);
     } catch (error) {
-      const msg = formatGoogleAuthError(error);
+      const msg = formatGoogleAuthError(error, false);
       setAuthError(msg);
       showToast(msg);
     } finally {
@@ -354,12 +515,92 @@ export default function App() {
     }
   }, [showToast]);
 
+  const handleSyncYouTube = useCallback(async () => {
+    const existingToken = getYouTubeAccessToken();
+    if (existingToken && !ytNeedsReauth) {
+      await syncYouTubeAccountData(existingToken);
+      return;
+    }
+    setYtError(null);
+    setAuthBusy(true);
+    try {
+      const { profile, accessToken } = await signInWithGoogle({
+        includeYouTubeScope: true,
+        forceConsent: true,
+      });
+      setGoogleUser(profile);
+      if (accessToken) {
+        await syncYouTubeAccountData(accessToken);
+        showToast('Đã đồng bộ dữ liệu YouTube của tài khoản');
+      } else {
+        setYtNeedsReauth(true);
+        showToast('Chưa nhận được mã truy cập YouTube. Vui lòng thử lại.');
+      }
+    } catch (error) {
+      const msg = formatGoogleAuthError(error, true);
+      setYtError(msg);
+      showToast('Không thể đồng bộ quyền YouTube cho tài khoản này');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [ytNeedsReauth, syncYouTubeAccountData, showToast]);
+
+  const handleOpenPlaylist = useCallback(
+    async (playlist: YouTubeUserPlaylist) => {
+      if (selectedPlaylist?.id === playlist.id) {
+        setSelectedPlaylist(null);
+        setSelectedPlaylistVideos([]);
+        return;
+      }
+      const token = getYouTubeAccessToken();
+      if (!token) {
+        setYtNeedsReauth(true);
+        showToast('Nhấn Đồng bộ YouTube để mở danh sách phát của bạn');
+        return;
+      }
+
+      playlistAbortRef.current?.abort();
+      const controller = new AbortController();
+      playlistAbortRef.current = controller;
+
+      setSelectedPlaylist(playlist);
+      setSelectedPlaylistVideos([]);
+      setSelectedPlaylistLoading(true);
+      try {
+        const items = await fetchYouTubePlaylistVideos(token, playlist.id, controller.signal);
+        if (!controller.signal.aborted) {
+          setSelectedPlaylistVideos(items);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof YouTubeAuthExpiredError) {
+          clearGoogleAccessToken();
+          setYtNeedsReauth(true);
+          setYtError(err.message);
+        }
+        showToast('Không tải được danh sách phát. Vui lòng đồng bộ lại YouTube.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setSelectedPlaylistLoading(false);
+        }
+      }
+    },
+    [selectedPlaylist?.id, showToast]
+  );
+
   const handleGoogleSignOut = useCallback(async () => {
     setAuthError(null);
     setAuthBusy(true);
     try {
+      ytSyncAbortRef.current?.abort();
+      playlistAbortRef.current?.abort();
       await signOutGoogle();
       setGoogleUser(null);
+      setYtAccountData(null);
+      setYtNeedsReauth(false);
+      setYtError(null);
+      setSelectedPlaylist(null);
+      setSelectedPlaylistVideos([]);
       showToast('Đã đăng xuất tài khoản Google');
     } catch {
       const msg = 'Không thể đăng xuất lúc này. Vui lòng thử lại.';
@@ -416,9 +657,13 @@ export default function App() {
     [activeVideo]
   );
 
-  // Sync NonePlay Light / Dark Sapphire theme with <html>.dark
+  // Sync NonePlay Light / Dark Sapphire theme with <html>.dark & Android PWA theme-color
   useEffect(() => {
     document.documentElement.classList.toggle('dark', shieldPrefs.darkMode);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', shieldPrefs.darkMode ? '#090B10' : '#EFF5FE');
+    }
   }, [shieldPrefs.darkMode]);
 
   // Scroll-reactive Top Logo Bar auto-hide (hides ONLY the logo header on scroll down; category strip stays pinned at top)
@@ -459,22 +704,14 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Persist user data
+  // Persist per-account Watch Later & Watch History
   useEffect(() => {
-    try {
-      window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedIds));
-    } catch {
-      // ignore
-    }
-  }, [savedIds]);
+    writeAccountSavedVideos(googleUser?.uid ?? null, savedVideosList);
+  }, [googleUser?.uid, savedVideosList]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(historyIds));
-    } catch {
-      // ignore
-    }
-  }, [historyIds]);
+    writeAccountWatchHistory(googleUser?.uid ?? null, watchHistory);
+  }, [googleUser?.uid, watchHistory]);
 
   useEffect(() => {
     try {
@@ -589,9 +826,22 @@ export default function App() {
     setShieldPrefs((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const recordHistory = useCallback((videoId: string) => {
-    setHistoryIds((prev) => [videoId, ...prev.filter((id) => id !== videoId)].slice(0, 40));
+  const recordHistory = useCallback((video: VideoItem) => {
+    setWatchHistory((prev) =>
+      [
+        { video, watchedAt: Date.now() },
+        ...prev.filter((entry) => entry.video.id !== video.id),
+      ].slice(0, 60)
+    );
   }, []);
+
+  const handleRemoveHistoryItem = useCallback(
+    (videoId: string) => {
+      setWatchHistory((prev) => prev.filter((entry) => entry.video.id !== videoId));
+      showToast('Đã xóa video khỏi lịch sử xem');
+    },
+    [showToast]
+  );
 
   const mergeVideoIntoCatalog = useCallback((video: VideoItem, cat?: FeedCategory) => {
     setVideos((prev) => {
@@ -619,7 +869,7 @@ export default function App() {
       setMiniCollapsed(false);
       setPureFocusMode(false);
       setBubbleExpanded(false);
-      recordHistory(video.id);
+      recordHistory(video);
 
       // Call directly inside user gesture so audio unlocks & plays immediately if player is mounted
       playerRef.current?.loadVideoFromGesture(video.id);
@@ -629,47 +879,182 @@ export default function App() {
 
   const handleToggleSave = useCallback(
     (videoId: string) => {
-      setSavedIds((prev) => {
-        const exists = prev.includes(videoId);
-        showToast(exists ? 'Đã bỏ khỏi danh sách Xem sau' : 'Đã lưu vào Xem sau');
-        return exists ? prev.filter((id) => id !== videoId) : [videoId, ...prev];
+      setSavedVideosList((prev) => {
+        const exists = prev.some((v) => v.id === videoId);
+        if (exists) {
+          showToast('Đã bỏ khỏi danh sách Xem sau');
+          return prev.filter((v) => v.id !== videoId);
+        }
+        const candidate =
+          (activeVideo?.id === videoId ? activeVideo : null) ||
+          videos.find((v) => v.id === videoId) ||
+          Object.values(homeShortsByTopic)
+            .flat()
+            .find((v): v is VideoItem => Boolean(v && v.id === videoId)) ||
+          ytAccountData?.subscriptionVideos.find((v) => v.id === videoId) ||
+          ytAccountData?.likedVideos.find((v) => v.id === videoId) ||
+          selectedPlaylistVideos.find((v) => v.id === videoId) ||
+          watchHistory.find((r) => r.video.id === videoId)?.video || {
+            id: videoId,
+            title: 'Video YouTube',
+            channelName: 'YouTube',
+            channelAvatar: null,
+            viewsText: '',
+            publishedText: '',
+            durationText: '',
+            thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          };
+        showToast('Đã lưu vào Xem sau');
+        return [candidate, ...prev].slice(0, 80);
       });
     },
-    [showToast]
+    [
+      activeVideo,
+      videos,
+      homeShortsByTopic,
+      ytAccountData,
+      selectedPlaylistVideos,
+      watchHistory,
+      showToast,
+    ]
   );
 
-  const handleCategoryChange = useCallback(
-    async (nextCat: FeedCategory) => {
-      setCategory(nextCat);
-      const meta = NONEPLAY_CATEGORIES.find((c) => c.id === nextCat);
-      if (!meta || nextCat === 'trending') return;
-
-      const existingCount = videos.filter((v) => v.category === nextCat).length;
-      if (existingCount >= 3) return;
+  const fetchCategoryVideos = useCallback(
+    async (targetCat: FeedCategory, opts?: { prepend?: boolean; refresh?: boolean }) => {
+      const meta = NONEPLAY_CATEGORIES.find((c) => c.id === targetCat);
+      if (!meta) return;
 
       setFeedLoading(true);
+      setFeedError(null);
       try {
-        const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(meta.query)}`);
-        if (resp.ok) {
-          const data = await resp.json();
-          const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
-          if (fetched.length > 0) {
-            setVideos((prev) => {
-              const seen = new Set(prev.map((p) => p.id));
-              const tagged = fetched
-                .filter((item) => !seen.has(item.id))
-                .map((item) => ({ ...item, category: nextCat }));
-              return [...prev, ...tagged];
-            });
-          }
+        const refreshParam = opts?.refresh ? '&refresh=1' : '';
+        const resp = await fetch(
+          `/api/youtube/search?q=${encodeURIComponent(meta.query)}${refreshParam}`
+        );
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
         }
+        const data = await resp.json();
+        const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
+        if (fetched.length === 0) {
+          setFeedError('Không tìm thấy video YouTube nào cho danh mục này lúc này.');
+          return;
+        }
+        setVideos((prev) => {
+          const existingMap = new Map(prev.map((p) => [p.id, p]));
+          const tagged = fetched.map((item) => ({
+            ...item,
+            channelAvatar: item.channelAvatar || existingMap.get(item.id)?.channelAvatar || null,
+            category: targetCat,
+          }));
+          const freshIds = new Set(tagged.map((item) => item.id));
+          if (opts?.prepend) {
+            return [...tagged, ...prev.filter((p) => !freshIds.has(p.id))];
+          }
+          return [...prev.filter((p) => !freshIds.has(p.id)), ...tagged];
+        });
       } catch {
-        // Fallback to local sample videos silently
+        setFeedError('Không thể kết nối tới YouTube lúc này. Vui lòng thử tải lại.');
       } finally {
         setFeedLoading(false);
       }
     },
-    [videos]
+    []
+  );
+
+  // Fetch real live YouTube videos immediately on initial startup
+  useEffect(() => {
+    void fetchCategoryVideos('trending', { prepend: true });
+  }, [fetchCategoryVideos]);
+
+  const activeHomeShortsTopic = useMemo(() => mapCategoryToShortsTopic(category), [category]);
+  const activeHomeShorts = homeShortsByTopic[activeHomeShortsTopic] ?? [];
+
+  const fetchHomeShorts = useCallback(
+    async (targetTopic: ShortsTopic, opts?: { force?: boolean; refresh?: boolean }) => {
+      if (!opts?.force && !opts?.refresh && (homeShortsByTopic[targetTopic]?.length ?? 0) > 0) {
+        return;
+      }
+      setHomeShortsLoading(true);
+      try {
+        const refreshParam = opts?.refresh ? '&refresh=1' : '';
+        const resp = await fetch(
+          `/api/youtube/shorts?topic=${encodeURIComponent(targetTopic)}${refreshParam}`
+        );
+        if (resp.ok) {
+          const data = await resp.json();
+          const list: VideoItem[] = Array.isArray(data?.shorts) ? data.shorts : [];
+          if (list.length > 0) {
+            setHomeShortsByTopic((prev) => ({ ...prev, [targetTopic]: list }));
+          }
+        }
+      } catch {
+        // Keep honest empty shelf if upstream is unreachable
+      } finally {
+        setHomeShortsLoading(false);
+      }
+    },
+    [homeShortsByTopic]
+  );
+
+  // Load real live YouTube Shorts for the Home shelf (just like YouTube Mobile)
+  useEffect(() => {
+    if (shieldPrefs.hideShorts) return;
+    if ((homeShortsByTopic[activeHomeShortsTopic]?.length ?? 0) > 0) return;
+    void fetchHomeShorts(activeHomeShortsTopic);
+  }, [shieldPrefs.hideShorts, activeHomeShortsTopic, homeShortsByTopic, fetchHomeShorts]);
+
+  const handleOpenHomeShort = useCallback(
+    (short: VideoItem) => {
+      if (isPlaying) {
+        playerRef.current?.togglePlayPause();
+      }
+      if (activeVideo && !miniCollapsed) {
+        setMiniCollapsed(true);
+        setPureFocusMode(false);
+      }
+      setActiveChannel(null);
+      setShortsLaunch({
+        topic: activeHomeShortsTopic,
+        shortId: short.id,
+        shorts: activeHomeShorts.length > 0 ? activeHomeShorts : [short],
+        launchKey: Date.now(),
+      });
+      setActiveNav('shorts');
+      setHeaderVisible(true);
+      window.scrollTo({ top: 0 });
+    },
+    [activeHomeShortsTopic, activeHomeShorts, isPlaying, activeVideo, miniCollapsed]
+  );
+
+  const handleOpenAllHomeShorts = useCallback(() => {
+    if (isPlaying) {
+      playerRef.current?.togglePlayPause();
+    }
+    if (activeVideo && !miniCollapsed) {
+      setMiniCollapsed(true);
+      setPureFocusMode(false);
+    }
+    setActiveChannel(null);
+    setShortsLaunch({
+      topic: activeHomeShortsTopic,
+      shortId: activeHomeShorts[0]?.id,
+      shorts: activeHomeShorts.length > 0 ? activeHomeShorts : undefined,
+      launchKey: Date.now(),
+    });
+    setActiveNav('shorts');
+    setHeaderVisible(true);
+    window.scrollTo({ top: 0 });
+  }, [activeHomeShortsTopic, activeHomeShorts, isPlaying, activeVideo, miniCollapsed]);
+
+  const handleCategoryChange = useCallback(
+    async (nextCat: FeedCategory) => {
+      setCategory(nextCat);
+      const existingCount = videos.filter((v) => v.category === nextCat).length;
+      if (existingCount >= 4) return;
+      await fetchCategoryVideos(nextCat);
+    },
+    [videos, fetchCategoryVideos]
   );
 
   const handleSubmitPasteLink = useCallback(
@@ -740,6 +1125,21 @@ export default function App() {
       playerRef.current?.applySpeed(rate);
     },
     [setPlaybackRate]
+  );
+
+  const handleVideoQualityChange = useCallback(
+    (quality: VideoQualityPreference) => {
+      setVideoQuality(quality);
+      playerRef.current?.applyQuality(quality);
+      showToast(
+        quality === 'max'
+          ? 'Độ phân giải: Luôn dùng mức cao nhất của YouTube (4K/8K)'
+          : quality === 'auto'
+            ? 'Độ phân giải: Tự động theo tốc độ mạng'
+            : `Đã chọn độ phân giải ưu tiên ${formatYouTubeQualityBadge(quality)}`
+      );
+    },
+    [setVideoQuality, showToast]
   );
 
   const handleHoldSpeedChange = useCallback(
@@ -845,22 +1245,126 @@ export default function App() {
     }
   }, [pureFocusMode]);
 
+  useEffect(() => {
+    if (shieldPrefs.hideShorts && activeNav === 'shorts') {
+      setActiveNav('home');
+    }
+  }, [shieldPrefs.hideShorts, activeNav]);
+
+  // Android system Back gesture / hardware Back button handler
+  useAndroidBackNavigation(
+    {
+      pureFocusMode,
+      bubbleExpanded,
+      quickSettingsOpen,
+      eqOpen,
+      sleepTimerOpen,
+      pasteLinkOpen,
+      shareOpen,
+      searchOpen,
+      isPlayerExpanded,
+      hasActiveChannel: Boolean(activeChannel),
+      activeNav,
+    },
+    (action) => {
+      switch (action) {
+        case 'exit_focus':
+          setPureFocusMode(false);
+          break;
+        case 'close_bubble':
+          setBubbleExpanded(false);
+          break;
+        case 'close_sleep_timer':
+          setSleepTimerOpen(false);
+          break;
+        case 'close_eq':
+          setEqOpen(false);
+          break;
+        case 'close_quick_settings':
+          setQuickSettingsOpen(false);
+          break;
+        case 'close_paste_link':
+          setPasteLinkOpen(false);
+          break;
+        case 'close_share':
+          setShareOpen(false);
+          break;
+        case 'close_search':
+          setSearchOpen(false);
+          break;
+        case 'minimize_player':
+          setMiniCollapsed(true);
+          break;
+        case 'close_channel':
+          setActiveChannel(null);
+          break;
+        case 'go_home':
+          setActiveNav('home');
+          break;
+      }
+    }
+  );
+
   const handleSelectNav = useCallback(
     (tab: MainNavTab) => {
+      const { shouldRefresh, nextTap } = evaluateNavDoubleTap(
+        lastNavTapRef.current,
+        tab,
+        Date.now()
+      );
+      lastNavTapRef.current = nextTap;
+
       setActiveChannel(null);
+      if (tab === 'shorts') {
+        if (!shouldRefresh) {
+          setShortsLaunch(null);
+        }
+        if (isPlaying) {
+          playerRef.current?.togglePlayPause();
+        }
+      }
       if (tab === activeNav) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         setHeaderVisible(true);
       } else {
         setActiveNav(tab);
+        setHeaderVisible(true);
         window.scrollTo({ top: 0 });
       }
       if (activeVideo && !miniCollapsed) {
         setMiniCollapsed(true);
         setPureFocusMode(false);
       }
+
+      if (shouldRefresh) {
+        if (tab === 'home') {
+          showToast('Đang làm mới video Trang chủ...');
+          void Promise.all([
+            fetchCategoryVideos(category, { prepend: true, refresh: true }),
+            shieldPrefs.hideShorts
+              ? Promise.resolve()
+              : fetchHomeShorts(activeHomeShortsTopic, { force: true, refresh: true }),
+          ]).then(() => {
+            showToast('Đã làm mới video Trang chủ');
+          });
+        } else if (tab === 'shorts') {
+          showToast('Đang làm mới video Shorts...');
+          setShortsRefreshSignal((n) => n + 1);
+        }
+      }
     },
-    [activeNav, activeVideo, miniCollapsed]
+    [
+      activeNav,
+      activeVideo,
+      miniCollapsed,
+      isPlaying,
+      category,
+      shieldPrefs.hideShorts,
+      activeHomeShortsTopic,
+      fetchCategoryVideos,
+      fetchHomeShorts,
+      showToast,
+    ]
   );
 
   // Lock BOTH html and body scroll while full-screen player or search overlay is open (eliminates double scrollbar completely)
@@ -964,14 +1468,15 @@ export default function App() {
         onSelectNav={handleSelectNav}
         onOpenAdd={() => setPasteLinkOpen(true)}
         googleUser={googleUser}
+        hideShorts={shieldPrefs.hideShorts}
       />
 
-      {/* Main Content Shell (Discover / Subscriptions / WebYouTube / You) */}
+      {/* Main Content Shell (Discover / Shorts / Subscriptions / You) */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Scroll-Reactive Top App Bar: YouTube iOS 26 Crystal-Clear Liquid Glass */}
         <header
           className={`sticky top-0 z-30 h-[50px] sm:h-[54px] px-3 sm:px-4 md:px-6 liquid-glass-bar border-b border-white/50 dark:border-white/10 flex items-center justify-between gap-2 sm:gap-3 will-change-transform transition-[transform,opacity] duration-250 ease-out ${
-            headerVisible
+            headerVisible || (activeNav === 'shorts' && !activeChannel)
               ? 'translate-y-0 opacity-100'
               : '-translate-y-full opacity-0 pointer-events-none'
           }`}
@@ -983,7 +1488,9 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <PWAInstallHeaderButton onNotify={showToast} />
+
             <GlassIconButton
               size="sm"
               onClick={() => setSearchOpen(true)}
@@ -1016,10 +1523,14 @@ export default function App() {
           </div>
         </header>
 
-        {/* Active 4-Tab Screen Body (or Creator Channel Owner Page) */}
+        {/* Active Screen Body (Discover / Shorts / Subscriptions / You / Creator Channel) */}
         <main
           className={`flex-1 ${
-            activeVideo && miniCollapsed ? 'pb-44 lg:pb-12' : 'pb-28 lg:pb-10'
+            activeNav === 'shorts' && !activeChannel
+              ? ''
+              : activeVideo && miniCollapsed
+                ? 'pb-44 lg:pb-12'
+                : 'pb-28 lg:pb-10'
           }`}
         >
           {activeChannel ? (
@@ -1044,6 +1555,36 @@ export default function App() {
               onBack={() => setActiveChannel(null)}
               onToast={showToast}
             />
+          ) : activeNav === 'shorts' ? (
+            <ShortsFeedView
+              key={shortsLaunch ? `launch-${shortsLaunch.launchKey}` : 'shorts-default'}
+              initialLaunch={shortsLaunch}
+              refreshSignal={shortsRefreshSignal}
+              savedIds={savedIds}
+              volume={prefs.volume}
+              muted={prefs.userMuted}
+              onVolumeChange={handleVolumeChange}
+              onMutedChange={handleMutedChange}
+              isChannelSubscribed={isChannelSubscribed}
+              onToggleSubscribe={handleToggleSubscribe}
+              onToggleSave={handleToggleSave}
+              onOpenChannel={handleOpenChannel}
+              onOpenFullPlayer={handleSelectVideo}
+              onShareShort={(vid) => {
+                setShareTargetVideo(vid);
+                setShareOpen(true);
+              }}
+              onRecordHistory={recordHistory}
+              onToast={showToast}
+              suspended={Boolean(
+                isPlayerExpanded ||
+                  pureFocusMode ||
+                  searchOpen ||
+                  pasteLinkOpen ||
+                  shareOpen ||
+                  biometricLocked
+              )}
+            />
           ) : (
             <VideoFeedView
               activeNav={activeNav}
@@ -1053,14 +1594,22 @@ export default function App() {
               videos={videos}
               activeVideoId={activeVideo?.id ?? null}
               savedIds={savedIds}
-              historyIds={historyIds}
+              savedVideosList={savedVideosList}
+              watchHistory={watchHistory}
               subscribedChannels={subscribedChannels}
               isChannelSubscribed={isChannelSubscribed}
               onToggleSubscribe={handleToggleSubscribe}
               loadingAvatars={loadingAvatars}
               feedLoading={feedLoading}
+              feedError={feedError}
+              homeShorts={activeHomeShorts}
+              homeShortsLoading={homeShortsLoading}
+              onOpenHomeShort={handleOpenHomeShort}
+              onOpenAllShorts={handleOpenAllHomeShorts}
               shieldPrefs={shieldPrefs}
               autoplayNext={prefs.autoplayNext}
+              videoQuality={prefs.videoQuality}
+              displayProfile={displayProfile}
               inlineAutoplaySuspended={Boolean(
                 isPlayerExpanded ||
                   (activeVideo && isPlaying) ||
@@ -1074,15 +1623,40 @@ export default function App() {
               authLoading={authLoading}
               authBusy={authBusy}
               authError={authError}
+              ytAccountData={ytAccountData}
+              ytSyncing={ytSyncing}
+              ytNeedsReauth={ytNeedsReauth}
+              ytError={ytError}
+              selectedPlaylist={selectedPlaylist}
+              selectedPlaylistVideos={selectedPlaylistVideos}
+              selectedPlaylistLoading={selectedPlaylistLoading}
               onGoogleSignIn={handleGoogleSignIn}
               onGoogleSignOut={handleGoogleSignOut}
+              onSyncYouTube={handleSyncYouTube}
+              onOpenPlaylist={handleOpenPlaylist}
+              onClosePlaylist={() => {
+                setSelectedPlaylist(null);
+                setSelectedPlaylistVideos([]);
+              }}
+              onRemoveHistoryItem={handleRemoveHistoryItem}
+              onJumpToSubscriptionsAll={() => {
+                setActiveNav('subscriptions');
+                setOpenSubscriptionsAllSignal((n) => n + 1);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onJumpToHome={() => {
+                setActiveNav('home');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              openSubscriptionsAllSignal={openSubscriptionsAllSignal}
               onUpdateShield={updateShieldPrefs}
               onSetAutoplayNext={setAutoplayNext}
+              onSetVideoQuality={handleVideoQualityChange}
               onSelectVideo={handleSelectVideo}
               onOpenChannel={handleOpenChannel}
               onToggleSave={handleToggleSave}
               onClearHistory={() => {
-                setHistoryIds([]);
+                setWatchHistory([]);
                 showToast('Đã xóa toàn bộ lịch sử xem');
               }}
               onOpenPasteLink={() => setPasteLinkOpen(true)}
@@ -1090,14 +1664,22 @@ export default function App() {
               onOpenSleepTimer={() => setSleepTimerOpen(true)}
               onTriggerLockNow={() => setBiometricLocked(true)}
               onResetAllData={() => {
+                const currentUid = googleUser?.uid ?? null;
                 if (googleUser) {
                   void signOutGoogle().catch(() => {});
                   setGoogleUser(null);
                 }
+                setYtAccountData(null);
+                setSelectedPlaylist(null);
+                setSelectedPlaylistVideos([]);
                 try {
                   [
                     SAVED_STORAGE_KEY,
                     HISTORY_STORAGE_KEY,
+                    getAccountHistoryKey(currentUid),
+                    getAccountSavedKey(currentUid),
+                    getAccountHistoryKey(null),
+                    getAccountSavedKey(null),
                     SUBSCRIBED_CHANNELS_KEY,
                     SHIELD_STORAGE_KEY,
                     EQ_STORAGE_KEY,
@@ -1109,8 +1691,8 @@ export default function App() {
                 } catch {
                   // ignore
                 }
-                setSavedIds([]);
-                setHistoryIds([]);
+                setSavedVideosList([]);
+                setWatchHistory([]);
                 setSubscribedChannels([]);
                 setShieldPrefs(DEFAULT_SHIELD_PREFS);
                 setEqSettings(DEFAULT_EQ);
@@ -1125,37 +1707,43 @@ export default function App() {
               }}
               onToast={showToast}
               onRefreshFeed={async () => {
-                const activeMeta = NONEPLAY_CATEGORIES.find((c) => c.id === category);
-                const refreshQuery =
-                  activeNav === 'subscriptions'
-                    ? 'MixiGaming mới nhất'
-                    : activeMeta?.query || 'nhạc việt lofi chill';
-                try {
-                  const resp = await fetch(`/api/youtube/search?q=${encodeURIComponent(refreshQuery)}`);
-                  if (resp.ok) {
-                    const data = await resp.json();
-                    const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
-                    if (fetched.length > 0) {
-                      setVideos((prev) => {
-                        const existingMap = new Map(prev.map((p) => [p.id, p]));
-                        const freshTagged = fetched.map((item) => ({
-                          ...item,
-                          channelAvatar: item.channelAvatar || existingMap.get(item.id)?.channelAvatar || null,
-                          category: category,
-                        }));
-                        const freshIds = new Set(freshTagged.map((i) => i.id));
-                        return [...freshTagged, ...prev.filter((p) => !freshIds.has(p.id))];
-                      });
+                if (activeNav === 'subscriptions') {
+                  if (googleUser) {
+                    await handleSyncYouTube();
+                    return;
+                  }
+                  const firstSub = subscribedChannels[0];
+                  if (firstSub) {
+                    try {
+                      const resp = await fetch(
+                        `/api/youtube/search?q=${encodeURIComponent(`${firstSub.name} mới nhất`)}`
+                      );
+                      if (resp.ok) {
+                        const data = await resp.json();
+                        const fetched: VideoItem[] = Array.isArray(data?.results) ? data.results : [];
+                        if (fetched.length > 0) {
+                          setVideos((prev) => {
+                            const freshIds = new Set(fetched.map((i) => i.id));
+                            return [...fetched, ...prev.filter((p) => !freshIds.has(p.id))];
+                          });
+                        }
+                      }
+                    } catch {
+                      // ignore offline errors
                     }
                   }
-                } catch {
-                  // ignore offline errors and still re-trigger avatar hydration
+                  return;
                 }
+                await Promise.all([
+                  fetchCategoryVideos(category, { prepend: true, refresh: true }),
+                  shieldPrefs.hideShorts
+                    ? Promise.resolve()
+                    : fetchHomeShorts(activeHomeShortsTopic, { force: true, refresh: true }),
+                ]);
                 // Retry hydrating any video still missing a real channel avatar
                 videos.forEach((v) => {
                   if (!v.channelAvatar) hydratedIdsRef.current.delete(v.id);
                 });
-                setVideos((prev) => [...prev]);
               }}
             />
           )}
@@ -1169,6 +1757,7 @@ export default function App() {
           onSelectNav={handleSelectNav}
           onOpenAdd={() => setPasteLinkOpen(true)}
           googleUser={googleUser}
+          hideShorts={shieldPrefs.hideShorts}
         />
       )}
 
@@ -1219,6 +1808,17 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setQuickSettingsOpen(true)}
+                  title="Độ phân giải YouTube & Chỉnh nhanh"
+                  className="liquid-glass-orb min-h-[36px] px-2.5 rounded-full font-mono text-[11px] font-bold tabular-nums text-[#044A73] dark:text-[#7FD9FF] active:scale-95 transition-transform"
+                >
+                  {formatYouTubeQualityBadge(
+                    qualityInfo.activeQuality ||
+                      (prefs.videoQuality === 'max' ? 'max' : prefs.videoQuality)
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => setQuickSettingsOpen(true)}
@@ -1370,6 +1970,8 @@ export default function App() {
                       fitMode={prefs.fitMode}
                       playerMode={prefs.playerMode}
                       playbackRate={prefs.playbackRate}
+                      preferredQuality={prefs.videoQuality}
+                      progressPollMs={displayProfile.progressPollMs}
                       volume={prefs.volume}
                       userMuted={prefs.userMuted}
                       isMini={miniCollapsed && !pureFocusMode}
@@ -1388,6 +1990,7 @@ export default function App() {
                       onUserMutedChange={handleMutedChange}
                       onVideoEnded={handleVideoEnded}
                       onRateCapChange={setRateInfo}
+                      onQualityStateChange={setQualityInfo}
                     />
 
                     {/* Audio-Only Liquid Glass Cover (keeps iframe audio playing smoothly!) */}
@@ -1754,6 +2357,11 @@ export default function App() {
                 ) : (
                   <div className="space-y-3">
                     <form onSubmit={handleAddComment} className="flex items-center gap-2">
+                      <GoogleUserAvatar
+                        user={googleUser}
+                        size="sm"
+                        className="ring-1 ring-white/40"
+                      />
                       <input
                         type="text"
                         value={commentInput}
@@ -1900,6 +2508,10 @@ export default function App() {
         effectiveRate={rateInfo.effectiveRate}
         maxNativeRate={rateInfo.maxNativeRate}
         onPlaybackRateChange={handleSpeedChange}
+        videoQuality={prefs.videoQuality}
+        activeQuality={qualityInfo.activeQuality}
+        availableQualities={qualityInfo.availableQualities}
+        onVideoQualityChange={handleVideoQualityChange}
         brightnessPercent={shieldPrefs.brightnessPercent}
         onBrightnessChange={(val) => updateShieldPrefs({ brightnessPercent: val })}
         volume={prefs.volume}
@@ -1932,6 +2544,10 @@ export default function App() {
           setSleepTimerRemainingSeconds(min === null ? null : min * 60);
           showToast(min === null ? 'Đã hủy hẹn giờ tắt' : `Đã hẹn giờ tắt sau ${min} phút`);
         }}
+        onSelectSeconds={(seconds, toastLabel) => {
+          setSleepTimerRemainingSeconds(seconds);
+          showToast(toastLabel);
+        }}
         onAddFiveMinutes={() => {
           setSleepTimerRemainingSeconds((prev) => (prev ?? 0) + 300);
           showToast('Đã thêm 5 phút hẹn giờ');
@@ -1947,9 +2563,12 @@ export default function App() {
 
       <ShareVideoSheet
         open={shareOpen}
-        video={activeVideo}
-        currentTime={playbackTime}
-        onClose={() => setShareOpen(false)}
+        video={shareTargetVideo ?? activeVideo}
+        currentTime={shareTargetVideo ? 0 : playbackTime}
+        onClose={() => {
+          setShareOpen(false);
+          setShareTargetVideo(null);
+        }}
         onToast={showToast}
       />
 
@@ -1986,15 +2605,28 @@ export default function App() {
       <PrivacySecurityOverlays
         blurOnAppSwitch={shieldPrefs.blurOnAppSwitch}
         biometricLocked={biometricLocked}
+        googleUser={googleUser}
         onUnlockBiometric={() => {
           setBiometricLocked(false);
           showToast('Đã mở khóa NonePlay thành công');
         }}
         onEmergencyResetData={() => {
+          const currentUid = googleUser?.uid ?? null;
+          if (googleUser) {
+            void signOutGoogle().catch(() => {});
+            setGoogleUser(null);
+          }
+          setYtAccountData(null);
+          setSelectedPlaylist(null);
+          setSelectedPlaylistVideos([]);
           try {
             [
               SAVED_STORAGE_KEY,
               HISTORY_STORAGE_KEY,
+              getAccountHistoryKey(currentUid),
+              getAccountSavedKey(currentUid),
+              getAccountHistoryKey(null),
+              getAccountSavedKey(null),
               SUBSCRIBED_CHANNELS_KEY,
               SHIELD_STORAGE_KEY,
               EQ_STORAGE_KEY,
@@ -2008,8 +2640,8 @@ export default function App() {
           } catch {
             // ignore
           }
-          setSavedIds([]);
-          setHistoryIds([]);
+          setSavedVideosList([]);
+          setWatchHistory([]);
           setSubscribedChannels([]);
           setShieldPrefs(DEFAULT_SHIELD_PREFS);
           setEqSettings(DEFAULT_EQ);
@@ -2020,6 +2652,7 @@ export default function App() {
           showToast('Đã xóa toàn bộ dữ liệu cá nhân và đặt lại khóa NonePlay');
         }}
       />
+      <OfflineIndicator />
     </div>
   );
 }

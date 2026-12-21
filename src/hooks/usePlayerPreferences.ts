@@ -1,7 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { FitMode, PlayerMode, PlayerPreferences } from '../types/video';
+import type {
+  FitMode,
+  PlayerMode,
+  PlayerPreferences,
+  VideoQualityPreference,
+} from '../types/video';
 
 const STORAGE_KEY = 'tubeflow_player_prefs_v1';
+
+const ALLOWED_QUALITIES = new Set<VideoQualityPreference>([
+  'max',
+  'highres',
+  'hd2160',
+  'hd1440',
+  'hd1080',
+  'hd720',
+  'large',
+  'medium',
+  'auto',
+]);
 
 const DEFAULT_PREFS: PlayerPreferences = {
   playbackRate: 1,
@@ -10,6 +27,7 @@ const DEFAULT_PREFS: PlayerPreferences = {
   fitMode: 'fit',
   playerMode: 'full',
   autoplayNext: true,
+  videoQuality: 'max',
 };
 
 function loadPreferences(): PlayerPreferences {
@@ -33,6 +51,11 @@ function loadPreferences(): PlayerPreferences {
       playerMode: parsed.playerMode === 'standard' ? 'standard' : 'full',
       autoplayNext:
         typeof parsed.autoplayNext === 'boolean' ? parsed.autoplayNext : DEFAULT_PREFS.autoplayNext,
+      videoQuality:
+        typeof parsed.videoQuality === 'string' &&
+        ALLOWED_QUALITIES.has(parsed.videoQuality as VideoQualityPreference)
+          ? (parsed.videoQuality as VideoQualityPreference)
+          : DEFAULT_PREFS.videoQuality,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -84,6 +107,11 @@ export function usePlayerPreferences() {
     setPrefs((prev) => ({ ...prev, autoplayNext }));
   }, []);
 
+  const setVideoQuality = useCallback((videoQuality: VideoQualityPreference) => {
+    if (!ALLOWED_QUALITIES.has(videoQuality)) return;
+    setPrefs((prev) => ({ ...prev, videoQuality }));
+  }, []);
+
   return {
     prefs,
     setPlaybackRate,
@@ -93,5 +121,6 @@ export function usePlayerPreferences() {
     toggleFitMode,
     setPlayerMode,
     setAutoplayNext,
+    setVideoQuality,
   };
 }

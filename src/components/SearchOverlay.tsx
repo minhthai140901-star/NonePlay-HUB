@@ -13,8 +13,9 @@ import {
   AlertCircle,
   Play,
   RotateCcw,
+  Compass,
 } from 'lucide-react';
-import type { VideoItem } from '../types/video';
+import { NONEPLAY_CATEGORIES, type VideoItem } from '../types/video';
 import { ChannelAvatar } from './ChannelAvatar';
 import { HorizontalDragStrip } from './VideoFeedView';
 
@@ -29,17 +30,6 @@ interface SearchOverlayProps {
 type ResultFilter = 'all' | 'video' | 'live' | 'long' | 'short';
 
 const RECENT_STORAGE_KEY = 'noneplay_recent_searches_v1';
-
-const DEFAULT_TRENDING_QUERIES = [
-  'MixiGaming restream',
-  'Lofi chill học bài không lời',
-  'Nhạc trẻ acoustic thư giãn',
-  '4K HDR Nature relaxation',
-  'Podcast phát triển bản thân',
-  'Công nghệ AI mới nhất',
-  'Nhạc Việt chill 2025',
-  'Trực tiếp tin tức hôm nay',
-];
 
 function isYouTubeLink(text: string): boolean {
   const t = text.trim();
@@ -68,7 +58,7 @@ function isLiveVideo(video: VideoItem): boolean {
 function loadRecentSearches(): string[] {
   try {
     const raw = localStorage.getItem(RECENT_STORAGE_KEY);
-    if (!raw) return ['MixiGaming restream', 'Lofi chill học bài'];
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
       return parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 12);
@@ -345,7 +335,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
     onClose();
   };
 
-  // Merge recent matches + remote YouTube suggestions + local fallback suggestions
+  // Merge recent matches + live YouTube autocomplete suggestions (100% real data only)
   const suggestionRows = useMemo(() => {
     const trimmed = query.trim();
     const lower = trimmed.toLowerCase();
@@ -360,14 +350,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
           rows.push({ text: item, type: 'history' });
         }
       }
-      for (const trend of DEFAULT_TRENDING_QUERIES) {
-        const key = trend.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          rows.push({ text: trend, type: 'suggest' });
-        }
-      }
-      return rows.slice(0, 14);
+      return rows.slice(0, 12);
     }
 
     // Matching recent searches first (exact YouTube behavior)
@@ -385,17 +368,6 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
       if (!seen.has(key)) {
         seen.add(key);
         rows.push({ text: item, type: 'suggest' });
-      }
-    }
-
-    // Local matching fallback if remote suggestions haven't arrived
-    if (rows.length < 6) {
-      for (const item of DEFAULT_TRENDING_QUERIES) {
-        const key = item.toLowerCase();
-        if (key.includes(lower) && !seen.has(key)) {
-          seen.add(key);
-          rows.push({ text: item, type: 'suggest' });
-        }
       }
     }
 
@@ -637,51 +609,82 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
               </div>
             )}
 
-            {/* Suggestion / Recent History List (Exact YouTube row geometry) */}
-            <ul role="listbox" aria-label="Gợi ý tìm kiếm">
-              {suggestionRows.map((row) => (
-                <li
-                  key={`${row.type}-${row.text}`}
-                  className="flex items-center min-h-[48px] pl-3.5 sm:pl-4 pr-1 hover:bg-[#0B162C]/5 dark:hover:bg-white/6 transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => executeSearch(row.text)}
-                    className="flex-1 min-w-0 min-h-[48px] flex items-center gap-4 text-left py-2"
+            {/* Suggestion / Recent History List */}
+            {suggestionRows.length > 0 && (
+              <ul role="listbox" aria-label="Gợi ý tìm kiếm">
+                {suggestionRows.map((row) => (
+                  <li
+                    key={`${row.type}-${row.text}`}
+                    className="flex items-center min-h-[48px] pl-3.5 sm:pl-4 pr-1 hover:bg-[#0B162C]/5 dark:hover:bg-white/6 transition-colors"
                   >
-                    {row.type === 'history' ? (
-                      <History className="w-[19px] h-[19px] text-[#55698B] dark:text-[#9AA8C2] shrink-0 ml-1" />
-                    ) : (
-                      <Search className="w-[19px] h-[19px] text-[#55698B] dark:text-[#9AA8C2] shrink-0 ml-1" />
-                    )}
-                    <span className="flex-1 min-w-0 text-[15px] text-[#0B162C] dark:text-[#F2F7FF] truncate">
-                      {renderHighlightedSuggestion(row.text)}
-                    </span>
-                  </button>
-
-                  {row.type === 'history' && !trimmedQuery && (
                     <button
                       type="button"
-                      onClick={() => removeRecent(row.text)}
-                      aria-label={`Xóa "${row.text}" khỏi lịch sử`}
-                      className="w-10 h-10 rounded-full flex items-center justify-center text-[#6C7F9F] dark:text-[#7E8CA6] hover:text-[#0B162C] dark:hover:text-white hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0"
+                      onClick={() => executeSearch(row.text)}
+                      className="flex-1 min-w-0 min-h-[48px] flex items-center gap-4 text-left py-2"
                     >
-                      <X className="w-4 h-4" />
+                      {row.type === 'history' ? (
+                        <History className="w-[19px] h-[19px] text-[#55698B] dark:text-[#9AA8C2] shrink-0 ml-1" />
+                      ) : (
+                        <Search className="w-[19px] h-[19px] text-[#55698B] dark:text-[#9AA8C2] shrink-0 ml-1" />
+                      )}
+                      <span className="flex-1 min-w-0 text-[15px] text-[#0B162C] dark:text-[#F2F7FF] truncate">
+                        {renderHighlightedSuggestion(row.text)}
+                      </span>
                     </button>
-                  )}
 
-                  {/* Diagonal fill arrow (copies text into search input without submitting, identical to YouTube) */}
-                  <button
-                    type="button"
-                    onClick={() => handleFillQuery(row.text)}
-                    aria-label={`Điền "${row.text}" vào ô tìm kiếm`}
-                    className="w-11 h-11 rounded-full flex items-center justify-center text-[#55698B] dark:text-[#9AA8C2] hover:text-[#0B162C] dark:hover:text-white hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0"
-                  >
-                    <ArrowUpLeft className="w-[19px] h-[19px]" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    {row.type === 'history' && !trimmedQuery && (
+                      <button
+                        type="button"
+                        onClick={() => removeRecent(row.text)}
+                        aria-label={`Xóa "${row.text}" khỏi lịch sử`}
+                        className="w-10 h-10 rounded-full flex items-center justify-center text-[#6C7F9F] dark:text-[#7E8CA6] hover:text-[#0B162C] dark:hover:text-white hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    {/* Diagonal fill arrow (copies text into search input without submitting, identical to YouTube) */}
+                    <button
+                      type="button"
+                      onClick={() => handleFillQuery(row.text)}
+                      aria-label={`Điền "${row.text}" vào ô tìm kiếm`}
+                      className="w-11 h-11 rounded-full flex items-center justify-center text-[#55698B] dark:text-[#9AA8C2] hover:text-[#0B162C] dark:hover:text-white hover:bg-[#0B162C]/8 dark:hover:bg-white/10 transition-colors shrink-0"
+                    >
+                      <ArrowUpLeft className="w-[19px] h-[19px]" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {/* Quick Category Explore (when input is empty — derived cleanly from NONEPLAY_CATEGORIES, zero hardcoded/fake queries) */}
+            {!trimmedQuery && (
+              <div
+                className={`p-4 space-y-3 ${
+                  recentSearches.length > 0 ? 'border-t border-[#0B162C]/8 dark:border-white/10' : ''
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#5A6D90] dark:text-[#9AA8C2]">
+                  <Compass className="w-4 h-4 text-[#339BFF]" />
+                  <span>Khám phá nhanh theo chủ đề</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {NONEPLAY_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => executeSearch(cat.label)}
+                      className="liquid-glass-orb min-h-[40px] px-4 rounded-full text-[13px] font-semibold text-[#0B162C] dark:text-[#E6F0FF] hover:brightness-110 active:scale-95 transition-all"
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11.5px] text-[#5C7093] dark:text-[#8694AE] pt-0.5">
+                  Nhập từ khóa để nhận gợi ý trực tiếp từ YouTube hoặc dán đường dẫn video để phát ngay.
+                </p>
+              </div>
+            )}
             </div>
           </div>
         )}
