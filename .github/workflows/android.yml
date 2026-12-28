@@ -49,6 +49,9 @@ jobs:
           arch: x86_64
           profile: pixel_7
           script: bash .github/scripts/smoke.sh
+      - name: Include the official signing tool
+        if: always()
+        run: mkdir -p tools && cp "$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)lib/apksigner.jar" tools/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -59,6 +62,7 @@ jobs:
             app/build/reports/**
             app/build/test-results/**
             smoke/**
+            tools/apksigner.jar
       - name: Result
         if: always()
         run: |
