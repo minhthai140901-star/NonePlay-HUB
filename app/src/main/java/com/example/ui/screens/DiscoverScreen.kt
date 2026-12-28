@@ -336,7 +336,8 @@ fun DiscoverScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            val isWide = maxWidth >= 600.dp
+            val availableWidth = maxWidth
+            val isWide = availableWidth >= 600.dp
 
             when (feedState) {
                 is FeedUiState.Loading -> {
@@ -407,8 +408,8 @@ fun DiscoverScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         val gridColumns = when {
-                            maxWidth >= 980.dp -> 3
-                            maxWidth >= 600.dp -> 2
+                            availableWidth >= 980.dp -> 3
+                            availableWidth >= 600.dp -> 2
                             else -> 1
                         }
                         if (isWide) {
