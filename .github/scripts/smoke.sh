@@ -12,10 +12,12 @@ adb shell am start -W -a android.intent.action.VIEW -d "https://www.youtube.com/
 sleep 25; adb exec-out screencap -p > smoke/2-player.png
 sleep 25; adb exec-out screencap -p > smoke/2b-player-later.png
 adb shell dumpsys media.audio_flinger | grep -i -A12 "active tracks\|Tracks" | head -40 > smoke/audio.txt || true
-adb shell input keyevent KEYCODE_HOME; sleep 5
-adb shell am start -W -n $PKG/com.example.MainActivity; sleep 5
+adb shell input keyevent KEYCODE_HOME; sleep 8
+timeout 30 adb exec-out screencap -p > smoke/2c-home-pip.png
+timeout 40 adb shell am start -n $PKG/com.example.MainActivity; sleep 15
+timeout 30 adb shell dumpsys activity activities | grep -E "topResumedActivity|mWindowingMode=pinned" | head -5 | tee smoke/resume.txt
 adb exec-out screencap -p > smoke/3-resume.png
-adb shell monkey -p $PKG --pct-syskeys 0 --throttle 150 -s 17 600 > smoke/monkey.txt 2>&1
+timeout 420 adb shell monkey -p $PKG --pct-syskeys 0 --throttle 150 -s 17 600 > smoke/monkey.txt 2>&1
 MONKEY=$?
 sleep 3; adb exec-out screencap -p > smoke/4-after-monkey.png
 adb shell dumpsys meminfo $PKG > smoke/meminfo.txt
