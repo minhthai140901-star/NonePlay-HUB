@@ -181,13 +181,13 @@ class ExampleRobolectricTest {
         }
 
         composeRule.onNodeWithTag("player_quick_settings_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("quick_brightness_auto_chip").performClick()
-        composeRule.onNodeWithTag("quick_volume_mute_chip").performClick()
-        composeRule.onNodeWithTag("quick_shortcut_eco").performClick()
+        composeRule.onNodeWithTag("quick_brightness_auto_chip").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_volume_mute_chip").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_shortcut_eco").performScrollTo().performClick()
         assertTrue(ecoState)
         assertFalse(eqOpened)
 
-        composeRule.onNodeWithTag("quick_shortcut_eq").performClick()
+        composeRule.onNodeWithTag("quick_shortcut_eq").performScrollTo().performClick()
         assertTrue(eqOpened)
     }
 
