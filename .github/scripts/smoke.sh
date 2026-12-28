@@ -10,6 +10,8 @@ adb shell am start -W -n $PKG/com.example.MainActivity | tee smoke/start.txt
 sleep 25; adb exec-out screencap -p > smoke/1-home.png
 adb shell am start -W -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=dQw4w9WgXcQ" $PKG
 sleep 25; adb exec-out screencap -p > smoke/2-player.png
+sleep 25; adb exec-out screencap -p > smoke/2b-player-later.png
+adb shell dumpsys media.audio_flinger | grep -i -A12 "active tracks\|Tracks" | head -40 > smoke/audio.txt || true
 adb shell input keyevent KEYCODE_HOME; sleep 5
 adb shell am start -W -n $PKG/com.example.MainActivity; sleep 5
 adb exec-out screencap -p > smoke/3-resume.png
