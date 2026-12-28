@@ -4,7 +4,7 @@ on:
     branches: [claude/**]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -73,3 +73,13 @@ jobs:
         run: |
           echo "unit=${{ steps.unit.outcome }} lint=${{ steps.lint.outcome }} smoke=${{ steps.smoke.outcome }}"
           test "${{ steps.unit.outcome }}" = success && test "${{ steps.smoke.outcome }}" = success
+      - name: Put the tested APK on the claude/apk branch
+        run: |
+          mkdir out
+          cp app/build/outputs/apk/release/app-release.apk out/NonePlay-ci-signed.apk
+          cp smoke/*.png smoke/start.txt smoke/meminfo.txt tools/apksigner.jar out/
+          cd out
+          git init -q -b apk
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "APK from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/claude/apk
