@@ -153,7 +153,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enterVideoPipMode() {
-        if (!isPipSupportedOnDevice()) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isPipSupportedOnDevice()) {
             Toast.makeText(this, getString(R.string.pip_not_supported), Toast.LENGTH_SHORT).show()
             return
         }
