@@ -56,7 +56,14 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
 
 class SlidingWindowRateLimiter {
   private buckets = new Map<string, { count: number; resetAt: number }>();
-  constructor(private maxRequests: number, private windowMs: number, private maxTrackedIps = 2000) {}
+  private maxRequests: number;
+  private windowMs: number;
+  private maxTrackedIps: number;
+  constructor(maxRequests: number, windowMs: number, maxTrackedIps = 2000) {
+    this.maxRequests = maxRequests;
+    this.windowMs = windowMs;
+    this.maxTrackedIps = maxTrackedIps;
+  }
 
   allow(ipKey: string): { ok: boolean; retryAfterSec: number } {
     const now = Date.now();
@@ -92,7 +99,12 @@ interface CachedEntry<T> {
 
 class BoundedCache<T> {
   private store = new Map<string, CachedEntry<T>>();
-  constructor(private maxSize: number, private ttlMs: number) {}
+  private maxSize: number;
+  private ttlMs: number;
+  constructor(maxSize: number, ttlMs: number) {
+    this.maxSize = maxSize;
+    this.ttlMs = ttlMs;
+  }
 
   get(key: string): T | null {
     const entry = this.store.get(key);
