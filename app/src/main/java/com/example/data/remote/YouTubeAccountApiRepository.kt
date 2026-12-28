@@ -222,28 +222,35 @@ class YouTubeAccountApiRepository {
     suspend fun fetchChannelRecentVideos(channelId: String): Result<List<VideoItem>> =
         withContext(Dispatchers.IO) {
             var lastErr: Throwable? = null
-            repeat(2) { attempt ->
+            repeat(3) { attempt ->
                 try {
-                    val safeChannelId = java.net.URLEncoder.encode(channelId.trim(), "UTF-8")
-                    val url = "https://www.youtube.com/feeds/videos.xml?channel_id=$safeChannelId"
+                    val rawChannelId = channelId.trim()
+                    // Last attempt: same uploads through the channel's own playlist feed (UC… -> UU…)
+                    val feedQuery = if (attempt == 2 && rawChannelId.startsWith("UC")) {
+                        "playlist_id=UU" + java.net.URLEncoder.encode(rawChannelId.drop(2), "UTF-8")
+                    } else {
+                        "channel_id=" + java.net.URLEncoder.encode(rawChannelId, "UTF-8")
+                    }
+                    val url = "https://www.youtube.com/feeds/videos.xml?$feedQuery"
                     val request = Request.Builder()
                         .url(url)
                         .header("User-Agent", browserUserAgent)
                         .header("Accept", "application/atom+xml,application/xml;q=0.9,*/*;q=0.8")
                         .build()
                     val xmlBody = client.newCall(request).execute().use { response ->
+                        if (response.code >= 500) throw IOException("HTTP ${response.code}")
                         if (!response.isSuccessful) error("HTTP ${response.code}")
                         response.body?.string().orEmpty()
                     }
                     return@withContext Result.success(parseChannelAtomFeed(xmlBody))
                 } catch (e: Throwable) {
                     lastErr = e
-                    if (e !is IOException || attempt == 1) {
+                    if (e !is IOException || attempt == 2) {
                         return@withContext Result.failure(
                             IllegalStateException(NetworkErrorMapper.toUserMessage(e), e)
                         )
                     }
-                    delay(350L)
+                    delay(400L * (attempt + 1))
                 }
             }
             Result.failure(lastErr ?: IOException("Channel RSS fetch failed"))
