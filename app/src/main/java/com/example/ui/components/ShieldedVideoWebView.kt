@@ -289,13 +289,13 @@ private class PlayerGestureContainer(context: Context) : FrameLayout(context) {
     }
 }
 
-private class PurePlayJsBridge(
+internal class PurePlayJsBridge(
     private val isTrustedOrigin: () -> Boolean,
     private val onBlocked: () -> Unit,
     private val onEnded: () -> Unit,
     private val onPlaybackChanged: (Boolean) -> Unit,
-    private val onEmbedRestricted: () -> Unit,
-    private val onNeedsWebVerification: () -> Unit
+    private val notifyEmbedRestricted: () -> Unit,
+    private val notifyNeedsWebVerification: () -> Unit
 ) {
     @JavascriptInterface
     fun onCosmeticAdSkipped() {
@@ -318,13 +318,13 @@ private class PurePlayJsBridge(
     @JavascriptInterface
     fun onEmbedRestricted() {
         if (!isTrustedOrigin()) return
-        onEmbedRestricted()
+        notifyEmbedRestricted()
     }
 
     @JavascriptInterface
     fun onNeedsWebVerification() {
         if (!isTrustedOrigin()) return
-        onNeedsWebVerification()
+        notifyNeedsWebVerification()
     }
 }
 
@@ -997,7 +997,7 @@ fun ShieldedVideoWebView(
                                     latestOnPlaybackChanged(playing)
                                 }
                             },
-                            onEmbedRestricted = {
+                            notifyEmbedRestricted = {
                                 post {
                                     if (latestMode == PlayerMode.CLEAN_EMBED && lastFallbackVideoId != latestVideoId) {
                                         lastFallbackVideoId = latestVideoId
@@ -1005,7 +1005,7 @@ fun ShieldedVideoWebView(
                                     }
                                 }
                             },
-                            onNeedsWebVerification = {
+                            notifyNeedsWebVerification = {
                                 post {
                                     needsWebVerification = true
                                 }
