@@ -1,0 +1,2 @@
+12-30 10:00:02.446   552   665 I WindowManager: ANR in Window{3d23fe8 u0 com.aistudio.pureplay.vqnxrt/app.noneplay.MainActivity}. Reason:Input dispatching timed out (3d23fe8 com.aistudio.pureplay.vqnxrt/app.noneplay.MainActivity (server) is not responding. Waited 5000ms for FocusEvent(hasFocus=true)).
+12-30 10:00:02.961   552  2528 E ActivityManager: ANR in com.aistudio.pureplay.vqnxrt (com.aistudio.pureplay.vqnxrt/app.noneplay.MainActivity)

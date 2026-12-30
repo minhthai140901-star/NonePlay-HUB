@@ -1,0 +1,36 @@
+== watching
+  mWakefulness=Awake
+audio: 0
+floating: 0
+service: 
+== floating
+  mWakefulness=Awake
+audio: 0
+floating: 0
+service: 
+== paused-outside
+  mWakefulness=Awake
+audio: 0
+floating: 0
+service: 
+== resumed-outside
+  mWakefulness=Awake
+audio: 0
+floating: 0
+service: 
+== back
+  mWakefulness=Awake
+audio: 0
+floating: 0
+service: 
+== screen-off
+  mWakefulness=Asleep
+audio: 0
+floating: 0
+service: 
+== wake
+  mWakefulness=Awake
+audio: 0
+floating: 0
+service: 
+           TOTAL PSS:    67423            TOTAL RSS:   179088       TOTAL SWAP PSS:    14525

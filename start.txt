@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.aistudio.pureplay.vqnxrt/app.noneplay.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.aistudio.pureplay.vqnxrt/app.noneplay.MainActivity
+TotalTime: 3394
+WaitTime: 3397
+Complete
