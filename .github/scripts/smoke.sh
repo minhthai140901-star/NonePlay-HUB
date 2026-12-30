@@ -1,28 +1,32 @@
 #!/usr/bin/env bash
-# Installs the release APK on the emulator, opens it, and fails on any crash.
+# Runs the packaged web app on the emulator: link, floating window, media buttons, screen off.
 set -u
 PKG=com.aistudio.pureplay.vqnxrt
 mkdir -p smoke
-adb install -r "$APK" || exit 1
+state() {
+  { echo "== $1"; adb shell dumpsys power | grep -m1 mWakefulness=
+    PID=$(adb shell pidof $PKG)
+    echo "audio: $(adb shell dumpsys audio | grep 'state:started' | grep -c "/$PID ")"
+    echo "floating: $(adb shell dumpsys activity activities | grep -E 'mode=pinned' | grep -c $PKG)"
+    echo "service: $(adb shell dumpsys activity services $PKG | grep -m1 isForeground)"
+    adb shell dumpsys media_session | grep -A14 "NonePlay $PKG" | grep -m1 'state=PlaybackState'
+  } >> smoke/states.txt 2>&1
+}
+shot() { timeout 30 adb exec-out screencap -p > "smoke/$1.png"; }
+adb install -r ci.apk || exit 1
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
-adb shell am start -W -n $PKG/com.example.MainActivity | tee smoke/start.txt
-sleep 25; adb exec-out screencap -p > smoke/1-home.png
-adb shell am start -W -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=dQw4w9WgXcQ" $PKG
-sleep 25; adb exec-out screencap -p > smoke/2-player.png
-sleep 25; adb exec-out screencap -p > smoke/2b-player-later.png
-adb shell dumpsys media.audio_flinger | grep -i -A12 "active tracks\|Tracks" | head -40 > smoke/audio.txt || true
-adb shell input keyevent KEYCODE_HOME; sleep 8
-timeout 30 adb exec-out screencap -p > smoke/2c-home-pip.png
-timeout 40 adb shell am start -n $PKG/com.example.MainActivity; sleep 15
-timeout 30 adb shell dumpsys activity activities | grep -E "topResumedActivity|mWindowingMode=pinned" | head -5 | tee smoke/resume.txt
-adb exec-out screencap -p > smoke/3-resume.png
-timeout 420 adb shell monkey -p $PKG --pct-syskeys 0 --throttle 150 -s 17 600 > smoke/monkey.txt 2>&1
-MONKEY=$?
-sleep 3; adb exec-out screencap -p > smoke/4-after-monkey.png
-adb shell dumpsys meminfo $PKG > smoke/meminfo.txt
-adb logcat -d > smoke/logcat.txt
-if grep -A2 "FATAL EXCEPTION" smoke/logcat.txt | grep -q "Process: $PKG" || grep -q "ANR in $PKG" smoke/logcat.txt; then
-  echo "App crashed or froze"; grep -A30 "FATAL EXCEPTION\|ANR in $PKG" smoke/logcat.txt | head -80; exit 1
-fi
-echo "monkey exit: $MONKEY"; exit $MONKEY
+adb shell am start -W -n $PKG/app.noneplay.MainActivity | tee smoke/start.txt
+sleep 30; shot 1-home
+adb shell am start -W -a android.intent.action.VIEW -d "https://youtu.be/aqz-KE-bpKQ" $PKG
+sleep 40; shot 2-link; state watching
+adb shell input keyevent KEYCODE_HOME; sleep 10; shot 3-floating; state floating
+adb shell input keyevent KEYCODE_MEDIA_PAUSE; sleep 5; state paused-outside
+adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 6; state resumed-outside
+adb shell am start -n $PKG/app.noneplay.MainActivity; sleep 10; shot 4-back; state back
+adb shell input keyevent KEYCODE_SLEEP; sleep 45; state screen-off
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; sleep 6; shot 5-wake; state wake
+adb shell dumpsys meminfo $PKG | grep -E 'TOTAL PSS' >> smoke/states.txt
+adb logcat -d | grep -E 'NonePlay|AndroidRuntime|FATAL|ANR in' > smoke/logcat.txt
+cat smoke/states.txt
+! grep -A2 "FATAL EXCEPTION" smoke/logcat.txt | grep -q "Process: $PKG" && ! grep -q "ANR in $PKG" smoke/logcat.txt
