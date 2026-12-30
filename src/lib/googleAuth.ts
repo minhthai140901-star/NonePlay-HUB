@@ -77,9 +77,87 @@ function createGoogleProvider(options?: {
   return provider;
 }
 
+// --- Android app: Google Play services signs in on the phone itself, no Firebase and no server ---
+interface ApkShell {
+  googleToken(options: { ask: boolean; email?: string | null }): Promise<string>;
+}
+const APK_PROFILE_KEY = 'noneplay_apk_google_profile';
+const APK_TOKEN_REFRESH_MS = 40 * 60 * 1000; // Google tokens last about one hour
+let apkTokenAt = 0;
+let apkListener: ((user: GoogleUserProfile | null) => void) | null = null;
+
+function apkShell(): ApkShell | null {
+  return (window as Window & { __npShell?: ApkShell }).__npShell ?? null;
+}
+
+function readApkProfile(): GoogleUserProfile | null {
+  try {
+    const p = JSON.parse(window.localStorage.getItem(APK_PROFILE_KEY) || 'null');
+    return p && typeof p.uid === 'string' ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+async function apkRefreshToken(ask: boolean, email: string | null | undefined): Promise<void> {
+  cachedAccessToken = await apkShell()!.googleToken({ ask, email });
+  cachedHasYouTubeScope = true;
+  apkTokenAt = Date.now();
+}
+
+async function apkSignIn(
+  email: string | null | undefined
+): Promise<{ profile: GoogleUserProfile; accessToken: string | null }> {
+  await apkRefreshToken(true, email);
+  const resp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${cachedAccessToken}` },
+  }).catch(() => {
+    throw { code: 'auth/network-request-failed' };
+  });
+  if (!resp.ok) throw { code: 'noneplay/userinfo' };
+  const info = await resp.json();
+  const profile: GoogleUserProfile = {
+    uid: `google-${info.sub}`,
+    displayName: info.name ?? null,
+    email: info.email ?? null,
+    photoURL: sanitizePhotoUrl(info.picture),
+    emailVerified: Boolean(info.email_verified),
+  };
+  window.localStorage.setItem(APK_PROFILE_KEY, JSON.stringify(profile));
+  window.setTimeout(() => apkListener?.(profile), 0); // same order as Firebase: listener after the caller
+  return { profile, accessToken: cachedAccessToken };
+}
+
+function apkSubscribe(onChange: (user: GoogleUserProfile | null) => void): () => void {
+  apkListener = onChange;
+  const saved = readApkProfile();
+  if (!saved) {
+    onChange(null);
+  } else {
+    // Quiet renewal; if Google wants the user again, the app shows its "sync" button instead.
+    apkRefreshToken(false, saved.email)
+      .catch(() => {})
+      .then(() => apkListener === onChange && onChange(saved));
+  }
+  const renew = () => {
+    const profile = readApkProfile();
+    if (profile && cachedAccessToken && !document.hidden && Date.now() - apkTokenAt > APK_TOKEN_REFRESH_MS) {
+      apkRefreshToken(false, profile.email).catch(() => clearGoogleAccessToken());
+    }
+  };
+  const timer = window.setInterval(renew, 60_000);
+  document.addEventListener('visibilitychange', renew);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener('visibilitychange', renew);
+    if (apkListener === onChange) apkListener = null;
+  };
+}
+
 export function subscribeGoogleAuthState(
   onChange: (user: GoogleUserProfile | null) => void
 ): () => void {
+  if (apkShell()) return apkSubscribe(onChange);
   const auth = getFirebaseAuth();
   return onAuthStateChanged(auth, (user) => {
     if (!user) {
@@ -113,6 +191,11 @@ export function formatGoogleAuthError(error: unknown, isYouTubeSync = false): st
       ? String((error as { message?: unknown }).message || '')
       : '';
 
+  if (code === 'noneplay/cancelled') return 'Bạn chưa hoàn tất đăng nhập Google.';
+  if (code === 'noneplay/not-registered') {
+    return 'Google chưa nhận ra bản NonePlay này. Nếu vừa khai báo xong, hãy thử lại sau vài giờ.';
+  }
+
   if (
     isYouTubeSync &&
     (rawMessage.includes('access_denied') || code === 'auth/popup-closed-by-user')
@@ -143,6 +226,7 @@ export async function signInWithGoogle(options?: {
   includeYouTubeScope?: boolean;
   forceConsent?: boolean;
 }): Promise<{ profile: GoogleUserProfile; accessToken: string | null }> {
+  if (apkShell()) return apkSignIn(options?.forceConsent ? readApkProfile()?.email : null);
   const auth = getFirebaseAuth();
   const includeYouTubeScope = Boolean(options?.includeYouTubeScope);
   const provider = createGoogleProvider({
@@ -164,6 +248,10 @@ export async function signInWithGoogle(options?: {
 export async function signOutGoogle(): Promise<void> {
   cachedAccessToken = null;
   cachedHasYouTubeScope = false;
+  if (apkShell()) {
+    window.localStorage.removeItem(APK_PROFILE_KEY);
+    return;
+  }
   const auth = getFirebaseAuth();
   await signOut(auth);
 }

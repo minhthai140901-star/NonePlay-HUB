@@ -540,6 +540,31 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
       };
     }, [syncPlaybackRate, syncPlaybackQuality, reportProgress]);
 
+    // Tell the Android shell what is playing (floating window, lock-screen controls) and obey its buttons.
+    // Nothing listens to these events in a normal browser.
+    useEffect(() => {
+      window.dispatchEvent(
+        new CustomEvent('noneplay:player', { detail: { state: isPlaying ? 'playing' : 'paused', title } })
+      );
+    }, [isPlaying, title]);
+
+    useEffect(() => {
+      const onControl = (e: Event) => {
+        const wanted = (e as CustomEvent<string>).detail;
+        try {
+          if (wanted === 'play') playerRef.current?.playVideo();
+          else playerRef.current?.pauseVideo();
+        } catch {
+          // player not ready yet
+        }
+      };
+      window.addEventListener('noneplay:control', onControl);
+      return () => {
+        window.removeEventListener('noneplay:control', onControl);
+        window.dispatchEvent(new CustomEvent('noneplay:player', { detail: { state: 'none', title: '' } }));
+      };
+    }, []);
+
     useEffect(() => {
       if (activeVideoIdRef.current === videoId) return;
       activeVideoIdRef.current = videoId;
@@ -721,6 +746,7 @@ export const PersistentYouTubePlayer = forwardRef<PersistentPlayerHandle, Persis
     return (
       <div
         ref={stageRef}
+        data-np-stage=""
         className={`relative bg-black overflow-hidden select-none ${
           isFullscreen
             ? 'w-[100dvw] h-[100dvh]'

@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "NonePlay"
 
 include(":app")
+include(":android-web")

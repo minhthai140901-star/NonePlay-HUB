@@ -1086,6 +1086,20 @@ export default function App() {
     [handleSelectVideo, showToast]
   );
 
+  // Links opened or shared into the Android app
+  useEffect(() => {
+    const shell = window as Window & { __npPendingLink?: string };
+    const openPending = () => {
+      const link = shell.__npPendingLink;
+      if (!link) return;
+      delete shell.__npPendingLink;
+      void handleSubmitPasteLink(link).then((problem) => problem && showToast(problem));
+    };
+    openPending();
+    window.addEventListener('noneplay:link', openPending);
+    return () => window.removeEventListener('noneplay:link', openPending);
+  }, [handleSubmitPasteLink, showToast]);
+
   const upNextVideos = useMemo(() => {
     if (!activeVideo) return videos;
     return videos.filter((v) => v.id !== activeVideo.id);
@@ -1509,17 +1523,20 @@ export default function App() {
               {shieldPrefs.darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </GlassIconButton>
 
-            <HeaderGoogleAccountControl
-              user={googleUser}
-              authLoading={authLoading}
-              authBusy={authBusy}
-              authError={authError}
-              activeYouTab={activeNav === 'you'}
-              onSignIn={handleGoogleSignIn}
-              onSignOut={handleGoogleSignOut}
-              onOpenYouTab={() => handleSelectNav('you')}
-              onClearError={() => setAuthError(null)}
-            />
+            {/* Signed out: sign-in lives only in the "Bạn" tab, not in the top bar */}
+            {googleUser && (
+              <HeaderGoogleAccountControl
+                user={googleUser}
+                authLoading={authLoading}
+                authBusy={authBusy}
+                authError={authError}
+                activeYouTab={activeNav === 'you'}
+                onSignIn={handleGoogleSignIn}
+                onSignOut={handleGoogleSignOut}
+                onOpenYouTab={() => handleSelectNav('you')}
+                onClearError={() => setAuthError(null)}
+              />
+            )}
           </div>
         </header>
 
